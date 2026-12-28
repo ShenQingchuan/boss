@@ -9,7 +9,9 @@
 # 5. 自动准备运行时并同步技能：首次安装即可使用全部内置工具与技能库。
 # ==============================================================================
 param(
-    # ~/.claude/skills 已有内容时跳过询问，备份后直接替换为指向本仓库的链接
+    # Harness 技能入口存在冲突时跳过询问，备份后直接替换为指向本仓库 boss 入口的链接
+    [switch]$ReplaceSkills,
+    # 兼容旧参数名，效果同 -ReplaceSkills
     [switch]$ReplaceClaudeSkills
 )
 
@@ -96,12 +98,12 @@ if (Test-Path $LegacyCmdWrapper) {
 
 Write-Host "✓ 已生成 Windows 执行代理: $CmdWrapper" -ForegroundColor Green
 
-# 让 Claude Code 通过 ~/.claude/skills 发现 boss；已有内容时先询问
+# 为各 Harness 技能目录（~/.agents/skills、~/.claude/skills 等）投影 boss 单一入口
 $LinkArgs = @()
-if ($ReplaceClaudeSkills) { $LinkArgs += "--replace-claude-skills" }
-& $CmdWrapper link-claude-skills @LinkArgs
+if ($ReplaceSkills -or $ReplaceClaudeSkills) { $LinkArgs += "--replace" }
+& $CmdWrapper link-skills @LinkArgs
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "⚠️  Claude Code 技能目录未能设置，可稍后手动执行: boss link-claude-skills" -ForegroundColor Yellow
+    Write-Host "⚠️  Harness 技能入口未能全部设置，可稍后手动执行: boss link-skills" -ForegroundColor Yellow
 }
 
 # 合成全局系统上下文，并链接到 config.json 的 systemTargets；已有内容时先询问

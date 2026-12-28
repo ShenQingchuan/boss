@@ -10,18 +10,19 @@
 # ==============================================================================
 set -e
 
-# 参数：--replace-claude-skills 在 ~/.claude/skills 已有内容时跳过询问，备份后直接替换
+# 参数：--replace-skills / --replace-claude-skills 在 Harness 技能入口冲突时跳过询问，备份后直接替换
 LINK_ARGS=""
 for arg in "$@"; do
     case "$arg" in
-        --replace-claude-skills) LINK_ARGS="--replace-claude-skills" ;;
+        --replace-skills|--replace-claude-skills|--replace) LINK_ARGS="--replace" ;;
         -h|--help)
-            echo "用法: sh install.sh [--replace-claude-skills]"
-            echo "  --replace-claude-skills  ~/.claude/skills 已有内容时不再询问，备份后替换为指向本仓库的链接"
+            echo "用法: sh install.sh [--replace-skills]"
+            echo "  --replace-skills         Harness 技能入口存在冲突时不再询问，备份后替换为指向本仓库 boss 入口的链接"
+            echo "  --replace-claude-skills  同 --replace-skills（保留向后兼容）"
             exit 0
             ;;
         *)
-            echo "❌ 未知参数: ${arg}（可用: --replace-claude-skills）" >&2
+            echo "❌ 未知参数: ${arg}（可用: --replace-skills）" >&2
             exit 1
             ;;
     esac
@@ -102,10 +103,10 @@ rm -f "$TARGET_DIR/skill-boss"
 
 echo "✓ 已成功部署可执行命令: $TARGET_CMD"
 
-# 让 Claude Code 通过 ~/.claude/skills 发现 boss；已有内容时先询问
+# 为各 Harness 技能目录（~/.agents/skills、~/.claude/skills 等）投影 boss 单一入口
 # 放在耗时的运行时准备之前，避免安装末尾才弹出询问
-if ! "$TARGET_CMD" link-claude-skills $LINK_ARGS; then
-    echo "⚠️  Claude Code 技能目录未能设置，可稍后手动执行: boss link-claude-skills" >&2
+if ! "$TARGET_CMD" link-skills $LINK_ARGS; then
+    echo "⚠️  Harness 技能入口未能全部设置，可稍后手动执行: boss link-skills" >&2
 fi
 
 # 合成全局系统上下文，并链接到 config.json 的 systemTargets；已有内容时先询问

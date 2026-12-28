@@ -18,6 +18,7 @@ if str(BIN_DIR) not in sys.path:
 
 import client_hooks
 import doctor
+import harness_skills
 import session_start_hook
 
 
@@ -34,7 +35,7 @@ class DoctorEnvironmentTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name)
-        self.repo = self.home / ".agents" / "skills"
+        self.repo = self.home / ".boss"
         create_skill(self.repo / "boss", "boss")
         self.hook_script = self.repo / "bin" / "session_start_hook.py"
         write(self.hook_script, "#!/usr/bin/env python3\n")
@@ -44,8 +45,10 @@ class DoctorEnvironmentTests(unittest.TestCase):
 
     def test_clean_environment_has_no_issues(self) -> None:
         (self.home / ".claude").mkdir(parents=True)
-        os.symlink(self.repo, self.home / ".claude" / "skills")
         (self.home / ".gemini" / "config").mkdir(parents=True)
+
+        code, _ = harness_skills.link_all_harnesses(home=self.home, repo_root=self.repo)
+        self.assertEqual(code, 0)
 
         ok_claude, _ = client_hooks.install_client_hook("claude", home=self.home, hook_script=self.hook_script)
         ok_agy, _ = client_hooks.install_client_hook("antigravity", home=self.home, hook_script=self.hook_script)
@@ -55,13 +58,26 @@ class DoctorEnvironmentTests(unittest.TestCase):
         _, issues = doctor.diagnose_environment(home=self.home, repo_root=self.repo, hook_script=self.hook_script)
         self.assertEqual(issues, [])
 
-    def test_detects_flat_skill_leaks_including_symlinks(self) -> None:
-        # 在仓库根目录通过软链接泄露一个平铺技能
+    def test_warns_when_repo_still_lives_in_legacy_agents_skills(self) -> None:
+        legacy_repo = self.home / ".agents" / "skills"
+        create_skill(legacy_repo / "boss", "boss")
+        _, issues = doctor.check_skill_directories(home=self.home, repo_root=legacy_repo)
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0].level, "warning")
+        self.assertIn("migrate-home", issues[0].fix)
+
+    def test_detects_flat_skill_leaks_and_missing_projections(self) -> None:
+        # 接入 ~/.agents/skills 后再塞入第三方平铺技能软链
+        harness_skills.link_harness(
+            harness_skills.get_harness("agents"),
+            home=self.home,
+            repo_root=self.repo,
+        )
         external_skill = self.home / "external" / "ext-browser"
         create_skill(external_skill, "ext-browser")
-        os.symlink(external_skill, self.repo / "ext-browser")
+        os.symlink(external_skill, self.home / ".agents" / "skills" / "ext-browser")
 
-        # ~/.claude/skills 为独立目录且含平铺技能
+        # ~/.claude/skills 未投影且含平铺技能
         claude_skills_dir = self.home / ".claude" / "skills"
         claude_skills_dir.mkdir(parents=True)
         os.symlink(external_skill, claude_skills_dir / "ext-browser")
@@ -82,6 +98,21 @@ class DoctorEnvironmentTests(unittest.TestCase):
         self.assertTrue(any("~/.pi/agent/skills" in t for t in targets))
         self.assertTrue(any("~/.codex/skills" in t for t in targets))
         self.assertTrue(any("~/.cursor/skills" in t for t in targets))
+
+    def test_detects_broken_symlinks_as_warning(self) -> None:
+        harness_skills.link_harness(
+            harness_skills.get_harness("agents"),
+            home=self.home,
+            repo_root=self.repo,
+        )
+        pi_skills = self.home / ".pi" / "agent" / "skills"
+        pi_skills.mkdir(parents=True)
+        os.symlink(self.home / "nonexistent" / "lark-doc", pi_skills / "lark-doc")
+
+        _, issues = doctor.check_skill_directories(home=self.home, repo_root=self.repo)
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0].level, "warning")
+        self.assertIn("lark-doc", issues[0].message)
 
     def test_client_hooks_install_is_idempotent_and_preserves_existing_config(self) -> None:
         claude_cfg = self.home / ".claude" / "settings.json"
@@ -111,7 +142,6 @@ class DoctorEnvironmentTests(unittest.TestCase):
         claude_data = json.loads(claude_cfg.read_text(encoding="utf-8"))
         self.assertEqual(claude_data["model"], "opus")
         self.assertEqual(len(claude_data["hooks"]["PreToolUse"]), 1)
-        # 原有 1 条 + boss 1 条，重复安装不会变成 3 条
         self.assertEqual(len(claude_data["hooks"]["SessionStart"]), 2)
 
         agy_data = json.loads(agy_cfg.read_text(encoding="utf-8"))
@@ -119,34 +149,45 @@ class DoctorEnvironmentTests(unittest.TestCase):
         self.assertIn(client_hooks.ANTIGRAVITY_HOOK_NAME, agy_data)
         self.assertEqual(len(agy_data[client_hooks.ANTIGRAVITY_HOOK_NAME]["SessionStart"]), 1)
 
-    def test_hook_inspection_detects_missing_disabled_and_broken(self) -> None:
+    def test_hook_inspection_detects_missing_disabled_broken_and_stale(self) -> None:
         (self.home / ".claude").mkdir(parents=True)
         (self.home / ".gemini" / "config").mkdir(parents=True)
 
         # 未注入
-        self.assertEqual(client_hooks.inspect_client_hook("claude", home=self.home).state, "missing")
-        self.assertEqual(client_hooks.inspect_client_hook("antigravity", home=self.home).state, "missing")
+        self.assertEqual(client_hooks.inspect_client_hook("claude", home=self.home, hook_script=self.hook_script).state, "missing")
+        self.assertEqual(client_hooks.inspect_client_hook("antigravity", home=self.home, hook_script=self.hook_script).state, "missing")
 
-        # 注入后改为禁用 / 脚本缺失
+        # 注入后改为禁用
         client_hooks.install_client_hook("antigravity", home=self.home, hook_script=self.hook_script)
         agy_cfg = self.home / ".gemini" / "config" / "hooks.json"
         data = json.loads(agy_cfg.read_text(encoding="utf-8"))
         data[client_hooks.ANTIGRAVITY_HOOK_NAME]["enabled"] = False
         write(agy_cfg, json.dumps(data))
-        self.assertEqual(client_hooks.inspect_client_hook("antigravity", home=self.home).state, "disabled")
+        self.assertEqual(client_hooks.inspect_client_hook("antigravity", home=self.home, hook_script=self.hook_script).state, "disabled")
 
         # Claude 指向不存在的脚本
         client_hooks.install_client_hook("claude", home=self.home, hook_script=self.home / "gone" / "session_start_hook.py")
-        self.assertEqual(client_hooks.inspect_client_hook("claude", home=self.home).state, "broken")
+        self.assertEqual(client_hooks.inspect_client_hook("claude", home=self.home, hook_script=self.hook_script).state, "broken")
+
+        # 指向旧仓库仍存在的脚本应报 stale
+        old_hook = self.home / ".agents" / "skills" / "bin" / "session_start_hook.py"
+        write(old_hook, "#!/usr/bin/env python3\n")
+        client_hooks.install_client_hook("claude", home=self.home, hook_script=old_hook)
+        self.assertEqual(client_hooks.inspect_client_hook("claude", home=self.home, hook_script=self.hook_script).state, "stale")
 
     def test_session_start_hook_payload_and_leak_warning(self) -> None:
+        harness_skills.link_harness(
+            harness_skills.get_harness("agents"),
+            home=self.home,
+            repo_root=self.repo,
+        )
         # 干净环境不含告警
         clean_msg = session_start_hook.build_startup_message(home=self.home, repo_root=self.repo)
         self.assertIn("boss 技能框架已就绪", clean_msg)
         self.assertNotIn("自检告警", clean_msg)
 
         # 制造泄露后应包含告警
-        create_skill(self.repo / "leaked-skill", "leaked-skill")
+        create_skill(self.home / ".agents" / "skills" / "leaked-skill", "leaked-skill")
         warn_msg = session_start_hook.build_startup_message(home=self.home, repo_root=self.repo)
         self.assertIn("自检告警", warn_msg)
         self.assertIn("leaked-skill", warn_msg)

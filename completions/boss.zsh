@@ -25,7 +25,9 @@ _boss_completion() {
         'doctor:综合自检（泄露/钩子/技能规范）'
         'install-hooks:为 AI 客户端注入 SessionStart 钩子'
         'upgrade:升级 boss 框架（拉取本仓库更新）'
-        'link-claude-skills:把 ~/.claude/skills 指向本仓库'
+        'link-skills:为各 Harness 技能目录投影 boss 单一入口'
+        'migrate-home:把 boss 仓库从旧路径迁至 ~/.boss 并刷新全链路'
+        'link-claude-skills:（兼容别名）为 ~/.claude/skills 投影 boss 入口'
         'sync-skills:同步第三方技能'
         'build-system-prompt:合成并链接全局系统上下文'
         'setup-runtime:安装或检查独立运行环境'
@@ -162,8 +164,25 @@ _boss_completion() {
       options=('--client:指定目标客户端' '--check:仅检查钩子状态' '-h:查看帮助' '--help:查看帮助')
       _describe 'command option' options
       ;;
+    link-skills)
+      if [[ "$prev" == "--harness" ]]; then
+        options=('all:全部受管 Harness' 'agents:通用规范 (~/.agents/skills)' 'claude:Claude Code (~/.claude/skills)')
+        _describe 'harness' options
+        return
+      fi
+      options=('--harness:指定目标 Harness' '--replace:冲突时不询问，备份后替换' '-h:查看帮助' '--help:查看帮助')
+      _describe 'command option' options
+      ;;
+    migrate-home)
+      if [[ "$prev" == "--to" ]]; then
+        _files -/
+        return
+      fi
+      options=('--to:指定目标仓库路径（默认 ~/.boss）' '--dry-run:仅预览迁移计划' '-y:跳过交互确认' '--yes:跳过交互确认' '-h:查看帮助' '--help:查看帮助')
+      _describe 'command option' options
+      ;;
     link-claude-skills)
-      options=('--replace-claude-skills:已有内容时不询问，备份后替换' '-h:查看帮助' '--help:查看帮助')
+      options=('--replace-claude-skills:冲突时不询问，备份后替换' '--replace:冲突时不询问，备份后替换' '-h:查看帮助' '--help:查看帮助')
       _describe 'command option' options
       ;;
     build-system-prompt)

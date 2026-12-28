@@ -80,6 +80,13 @@ def _save_json_object(path: Path, data: dict[str, Any]) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _same_script_path(a: Path, b: Path) -> bool:
+    try:
+        return a.resolve() == b.resolve()
+    except OSError:
+        return False
+
+
 def _extract_script_from_command(command: str) -> Path | None:
     try:
         tokens = shlex.split(command, posix=not sys.platform.startswith("win"))
@@ -137,6 +144,14 @@ def inspect_client_hook(
                 "broken",
                 f"钩子指向的脚本不存在: {script_path or matched_commands[0]}",
             )
+        if hook_script.is_file() and not _same_script_path(script_path, hook_script):
+            return HookStatus(
+                client,
+                label,
+                config_path,
+                "stale",
+                f"钩子仍指向旧仓库脚本 ({script_path})，应更新为 {hook_script}",
+            )
         return HookStatus(client, label, config_path, "installed", "已注入 SessionStart 钩子")
 
     # Antigravity
@@ -162,6 +177,14 @@ def inspect_client_hook(
             config_path,
             "broken",
             f"钩子指向的脚本不存在: {script_path or matched[0]['command']}",
+        )
+    if hook_script.is_file() and not _same_script_path(script_path, hook_script):
+        return HookStatus(
+            client,
+            label,
+            config_path,
+            "stale",
+            f"钩子仍指向旧仓库脚本 ({script_path})，应更新为 {hook_script}",
         )
     return HookStatus(client, label, config_path, "installed", "已注入 SessionStart 钩子")
 

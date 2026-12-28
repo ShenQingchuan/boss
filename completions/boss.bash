@@ -1,7 +1,7 @@
 # boss CLI 的 Bash 补全：子命令、选项和技能分类目录。
 _boss_completion() {
   local cur prev command line
-  local commands="kanban code service list-skills search-skills show-skill overview list-profiles doctor install-hooks link-claude-skills sync-skills build-system-prompt upgrade setup-runtime bun uv python node npm"
+  local commands="kanban code service list-skills search-skills show-skill overview list-profiles doctor install-hooks link-skills migrate-home link-claude-skills sync-skills build-system-prompt upgrade setup-runtime bun uv python node npm"
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD - 1]}"
@@ -93,8 +93,24 @@ _boss_completion() {
       fi
       COMPREPLY=( $(compgen -W "--client --check -h --help" -- "$cur") )
       ;;
+    link-skills)
+      if [[ "$prev" == "--harness" ]]; then
+        COMPREPLY=( $(compgen -W "all agents claude" -- "$cur") )
+        return
+      fi
+      COMPREPLY=( $(compgen -W "--harness --replace -h --help" -- "$cur") )
+      ;;
+    migrate-home)
+      if [[ "$prev" == "--to" ]]; then
+        while IFS= read -r line; do
+          COMPREPLY+=("$line")
+        done < <(compgen -d -- "$cur")
+        return
+      fi
+      COMPREPLY=( $(compgen -W "--to --dry-run -y --yes -h --help" -- "$cur") )
+      ;;
     link-claude-skills)
-      COMPREPLY=( $(compgen -W "--replace-claude-skills -h --help" -- "$cur") )
+      COMPREPLY=( $(compgen -W "--replace-claude-skills --replace -h --help" -- "$cur") )
       ;;
     build-system-prompt)
       COMPREPLY=( $(compgen -W "--replace-system-targets --no-link -h --help" -- "$cur") )

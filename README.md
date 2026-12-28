@@ -62,8 +62,8 @@
 ### 1. 克隆仓库
 
 ```bash
-git clone git@github.com:ShenQingchuan/skills.git ~/.agents/skills
-cd ~/.agents/skills
+git clone git@github.com:ShenQingchuan/skills.git ~/.boss
+cd ~/.boss
 ```
 
 ### 2. 一键安装 `boss` CLI
@@ -89,25 +89,25 @@ boss list-skills
 
 你的 Agent 默认**只感知到 `boss` 这一个入口技能**；`registry/` 下的所有技能对它保持静默，直到真正需要时由路由器按需展开。
 
-### Claude Code 技能目录
+### 各 Harness 技能目录投影与统一监控
 
-Claude Code 从 `~/.claude/skills/` 发现用户技能。安装脚本会把这个目录换成指向本仓库的链接（Windows 使用目录联接，无需管理员），这样 Claude Code 也只看到 `boss`：
+`boss` 自身仓库独立存放于 `~/.boss`，不再占用公共的 `~/.agents/skills` 目录，避免第三方工具污染 Git 工作区。各 AI 客户端规范的技能目录统一由 `boss` 管理：
 
-- 目录不存在、为空或已指向本仓库：直接处理，不询问；
-- 目录已有内容或指向别处：先询问，确认后把原目录移到同级的 `skills.backup-<时间>`，再建链接；
-- 没有交互终端时不替换，只给出提示。
+- **自动入口投影**（`~/.agents/skills`、`~/.claude/skills`）：保持为普通目录，仅在其中放入精准软链 `<skills_dir>/boss -> ~/.boss/boss`（Windows 自动回退目录联接，无需管理员）；若旧版曾把整个 `~/.claude/skills` 软链指向仓库根目录，会自动平滑升级为精准入口。
+- **泄露监控**（`~/.gemini/config/skills`、`~/.pi/agent/skills`、`~/.codex/skills`、`~/.cursor/skills` 等）：由 `boss doctor` 统一巡检是否存在平铺技能泄露或失效软链。
+- 目标入口存在冲突时先询问，确认后移至同级 `boss.backup-<时间>` 再建链接；无交互终端时不替换，只给出提示。
 
 需要跳过询问时加参数：
 
 ```bash
-sh install.sh --replace-claude-skills
+sh install.sh --replace-skills
 ```
 
 ```powershell
-.\install.ps1 -ReplaceClaudeSkills
+.\install.ps1 -ReplaceSkills
 ```
 
-已安装的环境也可以单独执行 `boss link-claude-skills`。
+已安装的环境可随时执行 `boss link-skills` 单独刷新投影（兼容旧命令 `boss link-claude-skills`）；若你的旧仓库还在 `~/.agents/skills`，执行 `boss migrate-home` 即可一键无痛迁至 `~/.boss` 并自动刷新全部路径。
 
 安装脚本还会自动为本机已安装的 Claude Code（`~/.claude/settings.json`）与 Antigravity（`~/.gemini/config/hooks.json`）注入 `SessionStart` 钩子，在会话开始前提供轻量路由引导并自动检测平铺技能泄露；后续也可随时执行 `boss install-hooks` 手动补装或更新。
 
@@ -152,7 +152,9 @@ sh install.sh
 | `boss doctor [-s \| --skill] [--all] [--include-synced] [--strict]` | 综合自检：默认检查各 AI 客户端目录是否有平铺技能泄露、以及 Claude Code / Antigravity 是否已注入 `SessionStart` 钩子；传 `-s`/`--skill` 检查技能 frontmatter 与手写技能死链，`--all` 同时执行两项 |
 | `boss install-hooks [--client all\|claude\|antigravity] [--check]` | 为本机已安装的 Claude Code / Antigravity 注入 `SessionStart` 钩子（会话开始前注入轻量路由引导并自动告警泄露）；`--check` 只检查不写入 |
 | `boss upgrade [--check]` | 升级 boss 框架：拉取本仓库的 Git 更新，并按变更自动重新安装或同步技能；`--check` 只检查不拉取 |
-| `boss link-claude-skills [--replace-claude-skills]` | 把 `~/.claude/skills` 指向本仓库，让 Claude Code 发现 `boss` |
+| `boss link-skills [--harness all\|agents\|claude] [--replace]` | 为各 Harness 技能目录（`~/.agents/skills`、`~/.claude/skills` 等）投影单一入口软链 `boss -> ~/.boss/boss` |
+| `boss migrate-home [--to ~/.boss] [--dry-run] [-y]` | 把旧路径（如 `~/.agents/skills`）下的 boss 仓库平滑迁至 `~/.boss`，自动保留第三方平铺技能并刷新全部路径、钩子与运行时 |
+| `boss link-claude-skills [--replace-claude-skills]` | （兼容别名，推荐使用 `boss link-skills`）为 `~/.claude/skills` 投影 `boss` 单一入口 |
 | `boss build-system-prompt [--replace-system-targets] [--no-link]` | 按 Profile 合成全局系统上下文到 `.local/SYSTEM.md`，并链接到 `config.json` 的 `systemTargets` |
 | `boss sync-skills [--check] [--only-private]` | 同步默认 Profile 及 `config.json` 中启用的私有 Profile，对齐指纹锁定（支持 `--check` 纯只读检查、`--only-private` 仅同步私有 Profile） |
 | `boss service <start\|stop\|restart\|status\|run\|logs\|uninstall>` | 管理跨平台系统级用户态后台定时同步服务（macOS `launchd` / Linux `systemd --user` / Windows 任务计划程序，默认每天 `09:00` 自动同步，无需 sudo / 管理员权限） |
@@ -216,7 +218,9 @@ boss python -m unittest discover -s tests -v
 │   ├── client_hooks.py            ← Claude Code / Antigravity SessionStart 钩子注入与检查
 │   ├── session_start_hook.py      ← 客户端会话开始前执行的轻量引导与泄露告警钩子
 │   ├── skill_doctor.py            ← 技能规范与死链检查（由 boss doctor -s 调用）
-│   ├── claude_skills.py           ← 让 ~/.claude/skills 指向本仓库
+│   ├── harness_skills.py          ← 统一管理各 Harness 技能目录的单一入口投影与泄露检测
+│   ├── migrate_home.py            ← 从旧路径（~/.agents/skills）一键平滑迁移至 ~/.boss
+│   ├── claude_skills.py           ← 兼容薄包装（委托给 harness_skills.py）
 │   ├── system_context.py          ← 合成全局系统上下文并链接到各工具
 │   ├── link_utils.py              ← 链接替换时共用的备份与询问工具
 │   ├── install-python.ps1         ← Windows Python 检测与自动安装引导
@@ -296,7 +300,7 @@ Agent 的技能发现只认**仓库根目录下的第一层**。`bin/` 里没有
 
 安装脚本会执行一次 `boss build-system-prompt`；`boss sync-skills` 结束后也会重新合成（只合成，不处理链接）。修改了某个 `SYSTEM.md` 后，手动运行一次 `boss build-system-prompt` 即可生效。
 
-不能读取本地文件位置的工具（例如只能填一段全局说明的界面），写一句「请先读 `~/.agents/skills/.local/SYSTEM.md`」即可。
+不能读取本地文件位置的工具（例如只能填一段全局说明的界面），写一句「请先读 `~/.boss/.local/SYSTEM.md`」即可。
 
 ## 日常使用
 

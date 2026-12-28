@@ -25,8 +25,9 @@ class ClaudeSkillsLinkTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        self.repo = root / "repo"
-        self.repo.mkdir()
+        self.repo = root / ".boss"
+        (self.repo / "boss").mkdir(parents=True)
+        (self.repo / "boss" / "SKILL.md").write_text("---\nname: boss\n---\n", encoding="utf-8")
         self.dest = root / "home" / ".claude" / "skills"
 
     def tearDown(self) -> None:
@@ -37,26 +38,31 @@ class ClaudeSkillsLinkTests(unittest.TestCase):
 
     def assert_linked(self) -> None:
         self.assertEqual(claude_skills.inspect(self.dest, self.repo), "linked")
+        self.assertFalse(self.dest.is_symlink())
+        self.assertTrue((self.dest / "boss").is_symlink())
 
-    def test_missing_directory_is_linked_without_asking(self) -> None:
+    def test_missing_directory_is_projected_without_asking(self) -> None:
         code, _ = self.link(confirm=never_asked)
         self.assertEqual(code, 0)
         self.assert_linked()
 
-    def test_existing_link_is_left_alone(self) -> None:
+    def test_existing_projection_is_left_alone(self) -> None:
         self.link(confirm=never_asked)
         code, message = self.link(confirm=never_asked)
         self.assertEqual(code, 0)
-        self.assertIn("已指向本仓库", message)
+        self.assertIn("已接入 boss 单一入口", message)
 
-    def test_empty_directory_is_replaced_without_asking(self) -> None:
-        self.dest.mkdir(parents=True)
-        self.link(confirm=never_asked)
+    def test_legacy_repo_symlink_is_upgraded_without_asking(self) -> None:
+        self.dest.parent.mkdir(parents=True)
+        os.symlink(self.repo, self.dest, target_is_directory=True)
+        code, message = self.link(confirm=never_asked)
+        self.assertEqual(code, 0)
+        self.assertIn("升级为精准入口", message)
         self.assert_linked()
 
-    def test_occupied_directory_is_backed_up_after_confirmation(self) -> None:
-        self.dest.mkdir(parents=True)
-        (self.dest / "old-skill").mkdir()
+    def test_occupied_boss_entry_is_backed_up_after_confirmation(self) -> None:
+        (self.dest / "boss").mkdir(parents=True)
+        (self.dest / "boss" / "custom.txt").write_text("x", encoding="utf-8")
         questions = []
 
         code, _ = self.link(confirm=lambda q: questions.append(q) or True)
@@ -64,28 +70,28 @@ class ClaudeSkillsLinkTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(len(questions), 1)
         self.assert_linked()
-        backups = [p for p in self.dest.parent.iterdir() if p.name.startswith("skills.backup-")]
+        backups = [p for p in self.dest.iterdir() if p.name.startswith("boss.backup-")]
         self.assertEqual(len(backups), 1)
-        self.assertTrue((backups[0] / "old-skill").is_dir())
+        self.assertTrue((backups[0] / "custom.txt").is_file())
 
-    def test_declined_or_non_interactive_keeps_directory(self) -> None:
-        self.dest.mkdir(parents=True)
-        (self.dest / "keep.txt").write_text("x", encoding="utf-8")
+    def test_declined_or_non_interactive_keeps_occupied_boss(self) -> None:
+        (self.dest / "boss").mkdir(parents=True)
+        (self.dest / "boss" / "keep.txt").write_text("x", encoding="utf-8")
 
         for answer, hint in ((False, "已保留"), (None, claude_skills.REPLACE_FLAG)):
             code, message = self.link(confirm=lambda q, a=answer: a)
             self.assertEqual(code, 0)
             self.assertIn(hint, message)
-            self.assertTrue((self.dest / "keep.txt").is_file())
-            self.assertFalse(self.dest.is_symlink())
+            self.assertTrue((self.dest / "boss" / "keep.txt").is_file())
+            self.assertFalse((self.dest / "boss").is_symlink())
 
     def test_replace_flag_skips_question(self) -> None:
-        self.dest.mkdir(parents=True)
-        (self.dest / "keep.txt").write_text("x", encoding="utf-8")
+        (self.dest / "boss").mkdir(parents=True)
+        (self.dest / "boss" / "keep.txt").write_text("x", encoding="utf-8")
         self.link(replace=True, confirm=never_asked)
         self.assert_linked()
 
-    def test_foreign_link_is_replaced_without_touching_its_target(self) -> None:
+    def test_foreign_dir_link_is_replaced_without_touching_its_target(self) -> None:
         other = Path(self.tmp.name) / "other"
         other.mkdir()
         (other / "data.txt").write_text("x", encoding="utf-8")

@@ -1,4 +1,4 @@
-# boss CLI 的 PowerShell 原生命令补全。
+﻿# boss CLI 的 PowerShell 原生命令补全。
 $BossArgumentCompleter = {
     param($wordToComplete, $commandAst, $cursorPosition)
 
@@ -11,7 +11,7 @@ $BossArgumentCompleter = {
         if ($wordToComplete.StartsWith("-")) {
             $candidates = @("-h", "--help")
         } else {
-            $candidates = @("kanban", "code", "service", "list-skills", "search-skills", "show-skill", "overview", "list-profiles", "doctor", "install-hooks", "link-claude-skills", "sync-skills", "build-system-prompt", "upgrade", "setup-runtime", "bun", "uv", "python", "node", "npm")
+            $candidates = @("kanban", "code", "service", "list-skills", "search-skills", "show-skill", "overview", "list-profiles", "doctor", "install-hooks", "link-skills", "migrate-home", "link-claude-skills", "sync-skills", "build-system-prompt", "upgrade", "setup-runtime", "bun", "uv", "python", "node", "npm")
         }
     } else {
         switch ($command) {
@@ -67,8 +67,14 @@ $BossArgumentCompleter = {
             "install-hooks" {
                 $candidates = @("--client", "--check", "-h", "--help")
             }
+            "link-skills" {
+                $candidates = @("--harness", "--replace", "-h", "--help")
+            }
+            "migrate-home" {
+                $candidates = @("--to", "--dry-run", "-y", "--yes", "-h", "--help")
+            }
             "link-claude-skills" {
-                $candidates = @("--replace-claude-skills", "-h", "--help")
+                $candidates = @("--replace-claude-skills", "--replace", "-h", "--help")
             }
             "build-system-prompt" {
                 $candidates = @("--replace-system-targets", "--no-link", "-h", "--help")
