@@ -26,7 +26,7 @@ REPO_ROOT = BIN_DIR.parent
 if str(BIN_DIR) not in sys.path:
     sys.path.insert(0, str(BIN_DIR))
 
-from harness_skills import DEFAULT_REPO_REL, same_path  # noqa: E402
+from harness_skills import DEFAULT_REPO_REL, project_harnesses, remove_dir_link, same_path  # noqa: E402
 from link_utils import is_link, tty_confirm  # noqa: E402
 from skill_boss_profiles import load_system_targets  # noqa: E402
 
@@ -140,6 +140,20 @@ def rewrite_symlinks(matches: list[tuple[Path, Path, Path]]) -> list[str]:
         link_path.unlink()
         os.symlink(new_target, link_path, target_is_directory=new_target.is_dir())
         logs.append(f"✓ 已更新软链: {link_path} → {new_target}（原: {old_target}）")
+    return logs
+
+
+def _unlink_stale_harness_links(home: Path, old_root: Path) -> list[str]:
+    """清理仍整目录软链到旧仓库路径的 Harness 目录（如旧版 ~/.claude/skills -> ~/.agents/skills）。"""
+    logs: list[str] = []
+    for spec in project_harnesses():
+        skills_dir = home / spec.skills_rel
+        if not is_link(skills_dir):
+            continue
+        raw = _resolve_raw_link(skills_dir)
+        if raw is not None and (raw == old_root or _path_under(raw, old_root) == Path(".")):
+            remove_dir_link(skills_dir)
+            logs.append(f"✓ 已解除旧版整仓软链（将升级为精准入口）: {skills_dir}")
     return logs
 
 
@@ -261,6 +275,7 @@ def migrate_home(
             logs.append(f"✓ 已将外部条目保留在原目录: {src / ext.name}")
 
     logs.extend(rewrite_symlinks(bin_links))
+    logs.extend(_unlink_stale_harness_links(base, src))
     logs.extend(_unlink_stale_system_targets(dest, src))
 
     if run_install:

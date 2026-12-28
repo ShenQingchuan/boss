@@ -80,6 +80,11 @@ class MigrateHomeTests(unittest.TestCase):
         tool_link = local_bin / "my-tool"
         os.symlink(self.old_repo / ".runtime" / "bin" / "tool", tool_link)
 
+        # ~/.claude/skills 曾整目录软链指向旧仓库
+        claude_skills = self.home / ".claude" / "skills"
+        claude_skills.parent.mkdir(parents=True)
+        os.symlink(self.old_repo, claude_skills, target_is_directory=True)
+
         code, logs = migrate_home.migrate_home(
             source=self.old_repo,
             target=self.new_repo,
@@ -89,6 +94,10 @@ class MigrateHomeTests(unittest.TestCase):
             refresh_service=False,
         )
         self.assertEqual(code, 0, "\n".join(logs))
+
+        # 旧版整仓软链已解除，供安装脚本直接升级为精准入口
+        self.assertFalse(claude_skills.is_symlink())
+        self.assertFalse(claude_skills.exists())
 
         # 仓库本体已迁到 ~/.boss，且干净不包含第三方条目
         self.assertTrue((self.new_repo / "boss" / "SKILL.md").is_file())
