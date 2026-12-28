@@ -12,12 +12,12 @@
       "skill": "."
     },
     "design/craft/impeccable": {
-      "digest": "7307c9e693f626b493dc29877dc9c71b49fd77ee6485ee1d46f1c0630c65ebcb",
+      "digest": "a2cdda166380d6ac652850719056a2d5a4b1b1180902f04a32dfd59c79d75ac0",
       "from": "pbakaus",
       "skill": "impeccable"
     },
     "design/kubai-design-tips": {
-      "digest": "52914a859dc4adc4040e7a8bd4a9e508156161f2e0b9b60bdc1a0200496e2efb",
+      "digest": "9eb9a06a2832759e6b8526bf4b0ab314a11cebdcf7bf23d25110601402cc52db",
       "from": "kubai087",
       "skill": "kubai-design-tips"
     },
@@ -317,7 +317,7 @@
       "resolvedRef": "refs/heads/main"
     },
     "kubai087": {
-      "commit": "8931b25591a6aa2dbc97bfe52de17f71c095c9b7",
+      "commit": "fd0e74ecb1eb8673ec6394800d31c5c69dbb30f8",
       "ref": "main",
       "repo": "https://github.com/kubai087/vibedesign-skills",
       "resolvedRef": "refs/heads/main"
@@ -329,7 +329,7 @@
       "resolvedRef": "refs/heads/main"
     },
     "mattpocock": {
-      "commit": "a4351dd7ce7ab86cc94a183efb05abaccbae2470",
+      "commit": "558baad362af1352fb24c7998d758ba15ed8d581",
       "ref": "main",
       "repo": "https://github.com/mattpocock/skills",
       "resolvedRef": "refs/heads/main"
@@ -341,7 +341,7 @@
       "resolvedRef": "refs/heads/main"
     },
     "pbakaus": {
-      "commit": "4216d6b1d942f86182a098b63badabaff4019138",
+      "commit": "5b8a57f563a217cdae9328ffe7adaae972be7b5c",
       "ref": "main",
       "repo": "https://github.com/pbakaus/impeccable",
       "resolvedRef": "refs/heads/main"
@@ -365,7 +365,7 @@
       "resolvedRef": "refs/heads/main"
     },
     "voidzero": {
-      "commit": "f13e37e77daac3a412ca620a50aa96dd2927b15e",
+      "commit": "afb8175b8f35f1d880fbe48910fb7f4482718c22",
       "ref": "main",
       "repo": "https://github.com/voidzero-dev/void",
       "resolvedRef": "refs/heads/main"
