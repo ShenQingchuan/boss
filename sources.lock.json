@@ -122,7 +122,7 @@
       "skill": "wrangler"
     },
     "fast-ships/void": {
-      "digest": "2b55aaf34558841a95779a063dd30919c82060213242766baeb783ab8bd53e94",
+      "digest": "50414c6f454f268abc91d88c62c9ee2d7914394abbd72f262cf3077cfef22cb3",
       "from": "voidzero",
       "skill": "void"
     },
@@ -318,7 +318,7 @@
       "resolvedRef": "refs/heads/main"
     },
     "mattpocock": {
-      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+      "commit": "a4351dd7ce7ab86cc94a183efb05abaccbae2470",
       "ref": "main",
       "repo": "https://github.com/mattpocock/skills",
       "resolvedRef": "refs/heads/main"
@@ -330,7 +330,7 @@
       "resolvedRef": "refs/heads/main"
     },
     "pbakaus": {
-      "commit": "db524262c0fb5816e768eb54929d5ff7bcd0b143",
+      "commit": "4216d6b1d942f86182a098b63badabaff4019138",
       "ref": "main",
       "repo": "https://github.com/pbakaus/impeccable",
       "resolvedRef": "refs/heads/main"
@@ -354,7 +354,7 @@
       "resolvedRef": "refs/heads/main"
     },
     "voidzero": {
-      "commit": "f07e1fdadb5bd4c0d56bf07ac3392cdf5c1d3292",
+      "commit": "b73c668bbe0b272b11ee50d670104a8f5c3276c9",
       "ref": "main",
       "repo": "https://github.com/voidzero-dev/void",
       "resolvedRef": "refs/heads/main"
