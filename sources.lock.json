@@ -16,6 +16,11 @@
       "from": "pbakaus",
       "skill": "impeccable"
     },
+    "design/kubai-design-tips": {
+      "digest": "52914a859dc4adc4040e7a8bd4a9e508156161f2e0b9b60bdc1a0200496e2efb",
+      "from": "kubai087",
+      "skill": "kubai-design-tips"
+    },
     "dev/agent-browser": {
       "digest": "8363946113c87ccae8571d1fd05c82fd9919ee608791a6aa119fc3fa1bb4b62a",
       "from": "vercel-labs",
@@ -122,7 +127,7 @@
       "skill": "wrangler"
     },
     "fast-ships/void": {
-      "digest": "50414c6f454f268abc91d88c62c9ee2d7914394abbd72f262cf3077cfef22cb3",
+      "digest": "8adafcb98b2491f6aa58a970395228ec083e4b268990631664039f57cd9ad6f0",
       "from": "voidzero",
       "skill": "void"
     },
@@ -311,6 +316,12 @@
       "repo": "https://github.com/cloudflare/skills",
       "resolvedRef": "refs/heads/main"
     },
+    "kubai087": {
+      "commit": "8931b25591a6aa2dbc97bfe52de17f71c095c9b7",
+      "ref": "main",
+      "repo": "https://github.com/kubai087/vibedesign-skills",
+      "resolvedRef": "refs/heads/main"
+    },
     "larksuite": {
       "commit": "c1a2a8afdbabd612be2294feb862a0f8277203f4",
       "ref": "main",
@@ -354,7 +365,7 @@
       "resolvedRef": "refs/heads/main"
     },
     "voidzero": {
-      "commit": "b73c668bbe0b272b11ee50d670104a8f5c3276c9",
+      "commit": "f13e37e77daac3a412ca620a50aa96dd2927b15e",
       "ref": "main",
       "repo": "https://github.com/voidzero-dev/void",
       "resolvedRef": "refs/heads/main"

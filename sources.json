@@ -61,11 +61,16 @@
       "repo": "https://github.com/sorrycc/skills",
       "ref": "master",
       "skillsDir": "skills"
+    },
+    "kubai087": {
+      "repo": "https://github.com/kubai087/vibedesign-skills",
+      "ref": "main",
+      "skillsDir": "skills"
     }
   },
   "categories": {
     "artwork": "视觉资产、交互交付物与动态媒体创作。",
-    "design": "产品与界面设计：视觉基础专题、审美方向与界面审查打磨。",
+    "design": "产品与界面设计：视觉基础专题、审美方向、界面质感技巧与审查打磨。",
     "design/craft": "全局设计工作流、视觉方向设定、反 AI slop 审查与界面精修。",
     "design/fundamentals": "界面设计基础专题（以 Notes by Cuvii 系列为蓝本持续沉淀），含 CJK CSS 排版工程基线。",
     "dev": "开发工具、项目规约、前端开发与测试。",
@@ -222,6 +227,11 @@
       "skill": "first-principles",
       "from": "sorrycc",
       "to": "workflow/first-principles"
+    },
+    {
+      "skill": "kubai-design-tips",
+      "from": "kubai087",
+      "to": "design/kubai-design-tips"
     }
   ]
 }

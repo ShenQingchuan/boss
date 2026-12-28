@@ -485,6 +485,7 @@ chore(registry): 同步上游技能
 - [larksuite/cli](https://github.com/larksuite/cli) —— Lark / Feishu
 - [vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser) —— Vercel Labs
 - [Vincentwei1021/video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft) —— Wei Yihao
+- [kubai087/vibedesign-skills](https://github.com/kubai087/vibedesign-skills) —— Kubai（[Vibe Design Tips](https://vibedesign.tips)）
 
 ## 许可
 

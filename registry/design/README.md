@@ -8,7 +8,7 @@
 
 | 顶层分类 | 定位与职责 | 典型技能 |
 | :--- | :--- | :--- |
-| **`design/`** | 产品与界面设计决策：字体排版、色彩、布局、组件与信息架构等基础专题，以及全局设计方向与界面精修工作流 | `design-typography`、`cjk-css-typography`、`impeccable`、`interface-craft` |
+| **`design/`** | 产品与界面设计决策：字体排版、色彩、布局、组件与信息架构等基础专题，界面质感技巧，以及全局设计方向与界面精修工作流 | `kubai-design-tips`、`design-typography`、`cjk-css-typography`、`impeccable`、`interface-craft` |
 | **`dev/frontend/`** | 前端工程实现：Vue、Vite、UnoCSS、测试规约与调试排错；仅保留轻量设计种子入口 `web-design-guide` 负责向 `design/` 路由 | `vue`、`vite`、`vitest`、`web-design-guide` |
 | **`artwork/`** | 视觉资产、交互交付物与动态媒体创作：图标创作、交互演示产物、视频分镜与动态视觉 | `artideck-artifacts`、`design-playful-app-icons`、`video-shotcraft` |
 
@@ -18,6 +18,7 @@
 
 | 子目录 | 技能名 | 来源 | 核心职责与使用时机 |
 | :--- | :--- | :--- | :--- |
+| `design/` | `kubai-design-tips` | 上游同步（`kubai087/vibedesign-skills`） | [Vibe Design Tips](https://vibedesign.tips) 全部界面设计规则与动效技巧：按症状诊断质感问题、做产品 UI 审查，或按期号 / 名称落位具体参数与交互效果 |
 | `design/craft/` | `impeccable` | 上游同步（`pbakaus/impeccable`） | 完整的前端界面设计、视觉审计与多轮界面打磨命令流 |
 | `design/craft/` | `interface-craft` | 手写维护 | 产品界面五维方向透镜（Product / Character / World / Moments / Signature）与客观缺陷审计（Create / Repair / Edit 模式） |
 | `design/fundamentals/` | `design-typography` | 手写维护 | 界面字体排版设计决策：亲密性、层级克制、行宽行高、字距与版面灰度、可变字体、断行与孤字、选字、x-height 视觉对齐与中英混排规律 |

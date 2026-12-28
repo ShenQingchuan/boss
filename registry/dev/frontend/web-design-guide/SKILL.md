@@ -19,6 +19,7 @@ description: 前端界面设计种子入口（Web Design Guide）：提供业务
 | CJK 现代 CSS 工程基线与跨浏览器避坑（行首禁则、BudouX、Safari 缺陷、代码块重置） | `/cjk-css-typography` | `boss show-skill cjk-css-typography` |
 | 完整前端设计、视觉审计与多轮界面打磨命令流 | `/impeccable` | `boss show-skill impeccable` |
 | 产品界面五维方向透镜（Product / Character / World / Moments / Signature）与客观缺陷审计 | `/interface-craft` | `boss show-skill interface-craft` |
+| 界面质感细节诊断、具体组件/动效规则与参数（Vibe Design Tips 全部技巧，支持按症状、期号或名称定位） | `/kubai-design-tips` | `boss show-skill kubai-design-tips` |
 
 ---
 
