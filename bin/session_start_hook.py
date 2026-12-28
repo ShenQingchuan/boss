@@ -28,16 +28,16 @@ def build_startup_message(home: Path | None = None, repo_root: Path = REPO_ROOT)
     base = home or Path.home()
     lines = [
         "【boss 技能框架已就绪】",
-        "- 需要技能时按需路由：`boss search-skills \"<关键词>\"` 或 `boss list-skills`，最多选 1+1 个并只读其 SKILL.md。",
+        "- 用到技能时再查：执行 `boss search-skills \"<关键词1 关键词2>\"`（支持空格分隔多个中英文词，命中任一即返回）或 `boss list-skills`，选最匹配的 1 个（确需配合时最多再加 1 个辅助技能），只读选中的 SKILL.md。",
     ]
     system_prompt = repo_root / ".local" / "SYSTEM.md"
     if system_prompt.is_file():
-        lines.append(f"- 全局系统上下文：{system_prompt}")
+        lines.append(f"- 全局使用说明与协作约定：{system_prompt}")
 
     leaks = detect_skill_leaks(home=base, repo_root=repo_root)
     if leaks:
         lines.append("")
-        lines.append("⚠️ boss 环境自检告警（发现违背单一入口原则的配置）：")
+        lines.append("⚠️ boss 环境自检告警（检测到技能目录配置异常）：")
         for issue in leaks:
             lines.append(f"- {issue.target}: {issue.message}")
         lines.append("请运行 `boss doctor` 查看详情并按提示修复。")
