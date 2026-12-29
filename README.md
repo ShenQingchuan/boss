@@ -14,7 +14,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Agent Skills](https://img.shields.io/badge/Agent_Skills-1_routed-informational.svg)](https://agentskills.io/specification)
-[![Sync skills](https://github.com/ShenQingchuan/skills/actions/workflows/sync-skills.yml/badge.svg)](https://github.com/ShenQingchuan/skills/actions/workflows/sync-skills.yml)
+[![Sync skills](https://github.com/ShenQingchuan/boss/actions/workflows/sync-skills.yml/badge.svg)](https://github.com/ShenQingchuan/boss/actions/workflows/sync-skills.yml)
 
 </div>
 
@@ -70,7 +70,7 @@
 ### 1. 克隆仓库
 
 ```bash
-git clone git@github.com:ShenQingchuan/skills.git ~/.boss
+git clone git@github.com:ShenQingchuan/boss.git ~/.boss
 cd ~/.boss
 ```
 
