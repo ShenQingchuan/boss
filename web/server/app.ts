@@ -123,7 +123,14 @@ export function createBossWebApp(options: BossWebServerOptions): BossWebApp {
         const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
         const candidate = ensureContainedPath(spaDir, join(spaDir, rel));
         if (existsSync(candidate) && statSync(candidate).isFile()) {
-          res.writeHead(200, { 'content-type': mimeTypeOf(candidate) });
+          const isHtml = candidate.endsWith('.html') || candidate.endsWith('.htm');
+          const isHashedAsset = url.pathname.startsWith('/assets/');
+          const cacheControl = isHtml
+            ? 'no-store'
+            : isHashedAsset
+              ? 'public, max-age=31536000, immutable'
+              : 'no-cache';
+          res.writeHead(200, { 'content-type': mimeTypeOf(candidate), 'cache-control': cacheControl });
           res.end(readFileSync(candidate));
           return;
         }
@@ -132,13 +139,13 @@ export function createBossWebApp(options: BossWebServerOptions): BossWebApp {
       }
       const indexFile = join(spaDir, 'index.html');
       if (existsSync(indexFile)) {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         res.end(readFileSync(indexFile));
         return;
       }
     }
 
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end('<!doctype html><html><body><h1>Boss Web Daemon Running</h1><p>Frontend bundle not built yet.</p></body></html>');
   });
 

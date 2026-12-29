@@ -21,7 +21,7 @@ import {
 } from './comments.ts';
 import { startNewConversation } from './antigravity/starter.ts';
 import { sessionKeyOf } from './inbox.ts';
-import { HttpError } from './util.ts';
+import { HttpError, isLoopbackOrigin } from './util.ts';
 import {
   buildSessionStatus,
   readBodyJson,
@@ -97,9 +97,17 @@ export async function handleWorkspaceArtifactsRoute(
   }
   if (rest[0] === 'open' && (method === 'POST' || method === 'GET')) {
     const viewerUrl = viewerUrlFor(deps, ws, art.scope, art.slug, art.specName);
+    const reqOrigin =
+      typeof req.headers.origin === 'string'
+        ? req.headers.origin
+        : typeof req.headers.host === 'string'
+          ? `http://${req.headers.host}`
+          : undefined;
+    const shellOrigin =
+      reqOrigin && isLoopbackOrigin(reqOrigin, deps.port()) ? new URL(reqOrigin).origin : deps.daemonUrl();
     const opened = await deps.studio.openArtifact(art, {
       viewerUrl,
-      shellOrigin: deps.daemonUrl(),
+      shellOrigin,
       workspaceId: ws.id,
     });
     sendJson(res, 200, {

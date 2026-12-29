@@ -85,9 +85,8 @@ export function ArtifactHost({
     if (res.serverKind === 'static-fallback') return withLangParam(res.url, l);
     try {
       const u = new URL(res.url, location.origin);
-      if (!u.searchParams.has('open_artifacts_shell')) {
-        u.searchParams.set('open_artifacts_shell', location.origin);
-      }
+      // Always align with the active shell origin (e.g. localhost vs 127.0.0.1) so postMessage is never dropped.
+      u.searchParams.set('open_artifacts_shell', location.origin);
       if (!u.searchParams.has('open_artifacts_id')) {
         u.searchParams.set('open_artifacts_id', res.artifact.id);
       }
