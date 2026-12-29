@@ -4,6 +4,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Divider } from '@astryxdesign/core/Divider';
 import { IconButton } from '@astryxdesign/core/IconButton';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import type { WorkspaceSummary } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -13,12 +14,26 @@ import { WorkspacePickerModal } from './WorkspacePickerModal.tsx';
 import {
   ArrowUpRightIcon,
   FileTextIcon,
+  FolderIcon,
   FolderPlusIcon,
   KanbanIcon,
   LayersIcon,
+  LayoutGridIcon,
+  ListIcon,
   TrashIcon,
   TriangleAlertIcon,
 } from '../components/Icons.tsx';
+
+type ProjectsViewMode = 'grid' | 'list';
+const VIEW_STORAGE_KEY = 'boss-web-projects-view';
+
+function readInitialView(): ProjectsViewMode {
+  try {
+    return localStorage.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
 
 function shortenHomePath(dir: string): string {
   return dir.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
@@ -37,6 +52,17 @@ export function WorkspaceSwitcher({
   const pushToast = useAppStore((s) => s.pushToast);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<ProjectsViewMode>(readInitialView);
+
+  const handleViewChange = (next: string) => {
+    const mode: ProjectsViewMode = next === 'list' ? 'list' : 'grid';
+    setViewMode(mode);
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
+  };
 
   const handleRegistered = async (workspaceId: string) => {
     await onRefresh();
@@ -60,13 +86,36 @@ export function WorkspaceSwitcher({
           <h1 className="text-[20px] font-semibold tracking-[-0.015em] leading-[1.3] text-[var(--color-text-primary)] truncate">
             {t('workspaces')}
           </h1>
-          <Button
-            variant="primary"
-            size="sm"
-            label={t('registerWorkspace')}
-            icon={<FolderPlusIcon size={15} />}
-            onClick={() => setModalOpen(true)}
-          />
+          <div className="flex items-center gap-2.5 shrink-0">
+            {workspaces.length > 0 ? (
+              <SegmentedControl
+                size="sm"
+                label={t('viewMode')}
+                value={viewMode}
+                onChange={handleViewChange}
+              >
+                <SegmentedControlItem
+                  value="grid"
+                  label={t('viewGrid')}
+                  isLabelHidden
+                  icon={<LayoutGridIcon size={14} />}
+                />
+                <SegmentedControlItem
+                  value="list"
+                  label={t('viewList')}
+                  isLabelHidden
+                  icon={<ListIcon size={14} />}
+                />
+              </SegmentedControl>
+            ) : null}
+            <Button
+              variant="primary"
+              size="sm"
+              label={t('registerWorkspace')}
+              icon={<FolderPlusIcon size={15} />}
+              onClick={() => setModalOpen(true)}
+            />
+          </div>
         </div>
 
         <Divider />
@@ -111,7 +160,7 @@ export function WorkspaceSwitcher({
               />
             </div>
           </div>
-        ) : (
+        ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
             {workspaces.map((ws) => (
               <div
@@ -184,6 +233,80 @@ export function WorkspaceSwitcher({
                     </div>
                   </div>
                 </Card>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-6 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-background-card)] divide-y divide-[var(--color-border)] overflow-hidden">
+            {workspaces.map((ws) => (
+              <div
+                key={ws.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate(workspaceHref(ws.id, 'specs'))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(workspaceHref(ws.id, 'specs'));
+                  }
+                }}
+                className="group flex items-center justify-between gap-4 px-4 py-3 cursor-pointer transition-colors hover:bg-[var(--color-overlay-hover)] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--color-accent)]"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <FolderIcon size={18} />
+                  <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[14px] font-semibold leading-snug text-[var(--color-text-primary)] truncate">
+                        {ws.name}
+                      </span>
+                      {!ws.exists ? (
+                        <Badge
+                          variant="warning"
+                          label={t('missingPath')}
+                          icon={<TriangleAlertIcon size={12} />}
+                        />
+                      ) : null}
+                    </div>
+                    <span
+                      className="font-mono text-[12px] leading-snug text-[var(--color-text-secondary)] truncate"
+                      title={ws.projectDir}
+                    >
+                      {shortenHomePath(ws.projectDir)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 shrink-0">
+                  <div className="hidden sm:flex items-center gap-4 text-[var(--color-text-secondary)] bw-tabular">
+                    <span className="inline-flex items-center gap-1.5 text-[12px] leading-none" title={t('navSpecs')}>
+                      <FileTextIcon size={13} />
+                      <span>{ws.specCount}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-[12px] leading-none" title={t('navArtifacts')}>
+                      <LayersIcon size={13} />
+                      <span>{ws.artifactCount}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-[12px] leading-none" title={t('navKanban')}>
+                      <KanbanIcon size={13} />
+                      <span>{ws.kanbanCardCount}</span>
+                    </span>
+                  </div>
+
+                  <div className="bw-danger-icon opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    <IconButton
+                      variant="destructive"
+                      size="sm"
+                      label={t('unregister')}
+                      tooltip={t('unregister')}
+                      icon={<TrashIcon size={14} />}
+                      onClick={(e) => void handleRemove(ws.id, e)}
+                    />
+                  </div>
+
+                  <span className="text-[var(--color-icon-secondary)] group-hover:text-[var(--color-icon-primary)] transition-colors">
+                    <ArrowUpRightIcon size={14} />
+                  </span>
+                </div>
               </div>
             ))}
           </div>

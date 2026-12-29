@@ -51,6 +51,8 @@ import {
   ChevronRight as KbLineChevronRight,
   Download as KbLineDownload,
   ExternalLink as KbLineExternalLink,
+  LayoutGrid as KbLineLayoutGrid,
+  List as KbLineList,
   PanelLeftClose as KbLinePanelLeftClose,
   PanelLeftOpen as KbLinePanelLeftOpen,
   PanelRightClose as KbLinePanelRightClose,
@@ -111,6 +113,8 @@ export const LanguagesIcon = wrapLayered(KbLanguages);
 export const LaptopIcon = wrapLayered(KbLaptop);
 export const LayersIcon = wrapLayered(KbLayers);
 export const LayoutDashboardIcon = wrapLayered(KbLayoutDashboard);
+export const LayoutGridIcon = wrapLine(KbLineLayoutGrid);
+export const ListIcon = wrapLine(KbLineList);
 export const MessageSquareIcon = wrapLayered(KbMessageSquare);
 export const MonitorIcon = wrapLayered(KbMonitor);
 export const MoonIcon = wrapLayered(KbMoon);
