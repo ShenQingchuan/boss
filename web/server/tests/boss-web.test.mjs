@@ -293,13 +293,82 @@ test('full HTTP/API/Kanban/Specs/Artifacts/MCP/Hook lifecycle', async () => {
 
     const showTool = toolsRes.body.result.tools.find((t) => t.name === 'ShowArtifact');
     assert.equal(showTool._meta.ui.resourceUri, 'ui://boss-artifacts/view.html');
-    assert.ok(showTool._meta['com.google.antigravity/ui'].entrypoints.some((e) => e.type === 'aux_pane'));
+    assert.equal(showTool.inputSchema.required, undefined);
+    const auxEntry = showTool._meta['com.google.antigravity/ui'].entrypoints.find((e) => e.type === 'aux_pane');
+    const globalEntry = showTool._meta['com.google.antigravity/ui'].entrypoints.find((e) => e.type === 'global');
+    assert.equal(auxEntry?.title, 'Boss');
+    assert.equal(globalEntry?.title, 'Boss');
+
+    // Empty-arg ShowArtifact (sidebar / aux_pane launch) returns valid workspace URL without error
+    const showEmpty = await json('/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 20,
+        method: 'tools/call',
+        params: { name: 'ShowArtifact', arguments: {} },
+      }),
+    });
+    assert.equal(showEmpty.status, 200);
+    assert.equal(showEmpty.body.error, undefined);
+    assert.notEqual(showEmpty.body.result.isError, true);
+    assert.equal(showEmpty.body.result.structuredContent.url, `${baseUrl}/w/${wid}/artifacts`);
+    assert.equal(showEmpty.body.result.structuredContent.daemonUrl, baseUrl);
+    assert.equal(showEmpty.body.result.structuredContent.workspaceId, wid);
+
+    // ShowArtifact with projectDir returns workspace /w/<wid>/artifacts URL
+    const showByProject = await json('/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 21,
+        method: 'tools/call',
+        params: { name: 'ShowArtifact', arguments: { projectDir: tmp.projectDir } },
+      }),
+    });
+    assert.equal(showByProject.status, 200);
+    assert.equal(showByProject.body.error, undefined);
+    assert.equal(showByProject.body.result.structuredContent.url, `${baseUrl}/w/${wid}/artifacts`);
+
+    // ShowArtifact with explicit view and explicit artifact id
+    const showKanban = await json('/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 22,
+        method: 'tools/call',
+        params: { name: 'ShowArtifact', arguments: { projectDir: tmp.projectDir, view: 'kanban' } },
+      }),
+    });
+    assert.equal(showKanban.body.result.structuredContent.url, `${baseUrl}/w/${wid}/kanban`);
+
+    const showExplicit = await json('/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 23,
+        method: 'tools/call',
+        params: { name: 'ShowArtifact', arguments: { id: 'spec:permission-export:export-ui' } },
+      }),
+    });
+    assert.equal(showExplicit.body.result.structuredContent.url, `${baseUrl}/w/${wid}/artifacts/spec/permission-export/export-ui`);
+    assert.equal(showExplicit.body.result.structuredContent.artifactId, 'spec:permission-export:export-ui');
 
     const resRead = await json('/mcp', {
       method: 'POST',
       body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'resources/read', params: { uri: 'ui://boss-artifacts/view.html' } }),
     });
-    assert.match(resRead.body.result.contents[0].text, /Boss Artifacts/);
+    const appContent = resRead.body.result.contents[0];
+    assert.equal(appContent.mimeType, 'text/html;profile=mcp-app');
+    assert.match(appContent.text, /<title>Boss<\/title>/);
+    assert.match(appContent.text, /ui\/initialize/);
+    assert.match(appContent.text, /ui\/notifications\/initialized/);
+    assert.match(appContent.text, /ui\/notifications\/tool-result/);
+    assert.ok(appContent.text.includes(`src="${baseUrl}/"`));
+    const frameDomains = appContent._meta.ui.csp.frameDomains;
+    assert.ok(frameDomains.includes('http://127.0.0.1:3055'));
+    assert.ok(frameDomains.includes('http://localhost:3055'));
+    assert.ok(frameDomains.includes(baseUrl));
 
     const dataSet = await json('/mcp', {
       method: 'POST',
@@ -439,6 +508,50 @@ test('GET /api/fs/browse lists directories, detects project badges, filters hidd
     const relRes = await fetch(`${baseUrl}/api/fs/browse?path=relative/path`);
     assert.equal(relRes.status, 400);
     assert.deepEqual((await relRes.json()).error, '目录不存在或无法访问');
+  } finally {
+    await app.close();
+    tmp.cleanup();
+  }
+});
+
+test('ShowArtifact with empty {} falls back to daemon root when no workspace is registered', async () => {
+  const tmp = makeTempProject();
+  const app = createBossWebApp({ bossRoot: tmp.bossRoot, port: 0, host: '127.0.0.1' });
+  const port = await app.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const res = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'ShowArtifact', arguments: {} },
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.error, undefined);
+    assert.notEqual(body.result.isError, true);
+    assert.equal(body.result.structuredContent.url, `${baseUrl}/`);
+    assert.equal(body.result.structuredContent.title, 'Boss');
+    assert.equal(body.result.structuredContent.workspaceId, null);
+
+    // Explicit non-empty missing id still reports an informative error
+    const missing = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'ShowArtifact', arguments: { id: 'missing-art' } },
+      }),
+    });
+    const missingBody = await missing.json();
+    assert.ok(missingBody.error);
+    assert.match(missingBody.error.message, /missing-art/);
   } finally {
     await app.close();
     tmp.cleanup();

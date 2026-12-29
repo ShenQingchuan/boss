@@ -131,15 +131,22 @@ function listTools() {
     },
     {
       name: 'ShowArtifact',
-      description: 'Show a Boss Artifact viewer inside Antigravity aux_pane/global UI.',
+      title: 'Boss',
+      description: 'Show Boss Web (Specs, Artifacts, Kanban, or a specific artifact) inside Antigravity aux_pane/global UI. All arguments are optional; omit them for the default Boss view.',
       inputSchema: {
         type: 'object',
-        required: ['artifactId'],
         properties: {
-          workspaceId: { type: 'string' },
-          artifactId: { type: 'string' },
+          id: { type: 'string', description: 'Optional artifact id (project:<slug> or spec:<spec>:<slug>) or slug.' },
+          artifactId: { type: 'string', description: 'Alias for id.' },
+          projectDir: { type: 'string', description: 'Optional absolute project directory path.' },
+          workspaceId: { type: 'string', description: 'Optional registered workspace id.' },
+          specName: { type: 'string', description: 'Optional spec name for spec-scoped artifacts.' },
+          slug: { type: 'string', description: 'Optional artifact slug.' },
+          scope: { type: 'string', enum: ['project', 'spec'], description: 'Optional artifact scope.' },
+          view: { type: 'string', enum: ['artifacts', 'specs', 'kanban'], description: 'Optional workspace view when no specific artifact is requested.' },
         },
       },
+      annotations: { title: 'Boss', readOnlyHint: true, openWorldHint: false },
       _meta: buildShowArtifactToolMeta(),
     },
   ];
@@ -272,16 +279,146 @@ async function handleToolCall(ctx: McpContext, name: string, args: Record<string
   }
 
   if (name === 'ShowArtifact') {
-    const { workspaceId, artifact } = resolveTarget(ctx, args);
-    const viewerUrl = viewerUrlFor(daemonUrl, workspaceId, artifact);
+    return handleShowArtifact(ctx, daemonUrl, args);
+  }
+
+  throw new Error(`Unknown tool: ${name}`);
+}
+
+function resolveWorkspaceViewTitle(wsName: string, view: 'artifacts' | 'specs' | 'kanban'): string {
+  const label = view === 'specs' ? 'Specs' : view === 'kanban' ? 'Kanban' : 'Artifacts';
+  return `${wsName} · ${label}`;
+}
+
+function findArtifactForShow(
+  projectDir: string,
+  rawId: string,
+  rawSlug: string,
+  rawSpec: string,
+  rawScope: ArtifactScope | undefined,
+): ArtifactSummary | null {
+  if (rawId) {
+    const parsed = parseArtifactId(rawId);
+    if (parsed) {
+      try {
+        return resolveArtifact(projectDir, parsed.scope, parsed.slug, parsed.specName);
+      } catch {
+        return null;
+      }
+    }
+    const all = listArtifacts(projectDir);
+    const matches = all.filter((a) => a.id === rawId || a.slug === rawId);
+    if (!matches.length) return null;
+    return (
+      matches.find((a) => (!rawScope || a.scope === rawScope) && (!rawSpec || a.specName === rawSpec))
+      ?? matches[0]!
+    );
+  }
+  if (rawSlug) {
+    if (rawScope === 'spec' && rawSpec) {
+      try {
+        return resolveArtifact(projectDir, 'spec', rawSlug, rawSpec);
+      } catch {
+        return null;
+      }
+    }
+    if (rawScope === 'project') {
+      try {
+        return resolveArtifact(projectDir, 'project', rawSlug);
+      } catch {
+        return null;
+      }
+    }
+    const all = listArtifacts(projectDir);
+    const matches = all.filter((a) => a.slug === rawSlug);
+    if (!matches.length) return null;
+    return (
+      matches.find((a) => (!rawScope || a.scope === rawScope) && (!rawSpec || a.specName === rawSpec))
+      ?? matches[0]!
+    );
+  }
+  return null;
+}
+
+function handleShowArtifact(ctx: McpContext, daemonUrl: string, args: Record<string, unknown>) {
+  const explicitWsId = typeof args.workspaceId === 'string' ? args.workspaceId.trim() : '';
+  const explicitProjectDir = typeof args.projectDir === 'string' ? args.projectDir.trim() : '';
+  const rawView = typeof args.view === 'string' ? args.view.trim() : '';
+  const view: 'artifacts' | 'specs' | 'kanban' =
+    rawView === 'specs' || rawView === 'kanban' || rawView === 'artifacts' ? rawView : 'artifacts';
+  const rawId = (
+    typeof args.id === 'string'
+      ? args.id
+      : typeof args.artifactId === 'string'
+        ? args.artifactId
+        : ''
+  ).trim();
+  const rawSlug = typeof args.slug === 'string' ? args.slug.trim() : '';
+  const rawSpec = typeof args.specName === 'string' ? args.specName.trim() : '';
+  const rawScope: ArtifactScope | undefined =
+    args.scope === 'spec' ? 'spec' : args.scope === 'project' ? 'project' : undefined;
+
+  const ws = explicitWsId
+    ? ctx.registry.get(explicitWsId)
+    : explicitProjectDir
+      ? ctx.registry.findByPath(explicitProjectDir)
+      : (ctx.registry.list()[0] ?? null);
+
+  if (rawId || rawSlug) {
+    if (!ws) {
+      throw new Error(`No workspace registered in Boss Web for artifact: ${rawId || rawSlug}`);
+    }
+    const artifact = findArtifactForShow(ws.projectDir, rawId, rawSlug, rawSpec, rawScope);
+    if (!artifact) {
+      throw new Error(`Artifact not found: ${rawId || rawSlug}`);
+    }
+    const url = viewerUrlFor(daemonUrl, ws.id, artifact);
     return {
-      content: [{ type: 'text', text: `Artifact ready: ${viewerUrl}` }],
-      structuredContent: { artifactId: artifact.id, title: artifact.title, type: artifact.type, viewerUrl },
+      content: [{ type: 'text', text: `Artifact ready: ${url}` }],
+      structuredContent: {
+        url,
+        viewerUrl: url,
+        title: artifact.title,
+        type: artifact.type,
+        daemonUrl,
+        workspaceId: ws.id,
+        artifactId: artifact.id,
+        view: 'artifacts',
+      },
       _meta: buildShowArtifactToolMeta(),
     };
   }
 
-  throw new Error(`Unknown tool: ${name}`);
+  if (ws) {
+    const url = `${daemonUrl}/w/${encodeURIComponent(ws.id)}/${view}`;
+    const title = resolveWorkspaceViewTitle(ws.name, view);
+    return {
+      content: [{ type: 'text', text: `Boss ready: ${url}` }],
+      structuredContent: {
+        url,
+        viewerUrl: url,
+        title,
+        daemonUrl,
+        workspaceId: ws.id,
+        view,
+      },
+      _meta: buildShowArtifactToolMeta(),
+    };
+  }
+
+  const url = `${daemonUrl}/`;
+  return {
+    content: [{ type: 'text', text: `Boss ready: ${url}` }],
+    structuredContent: {
+      url,
+      viewerUrl: url,
+      title: 'Boss',
+      daemonUrl,
+      workspaceId: null,
+      view,
+    },
+    _meta: buildShowArtifactToolMeta(),
+  };
 }
 
 export async function handleMcpRequest(ctx: McpContext, req: JsonRpcRequest): Promise<Record<string, unknown> | null> {
@@ -311,7 +448,8 @@ export async function handleMcpRequest(ctx: McpContext, req: JsonRpcRequest): Pr
           resources: [
             {
               uri: MCP_APP_RESOURCE_URI,
-              name: 'Boss Artifacts Viewer',
+              name: 'Boss',
+              title: 'Boss',
               mimeType: 'text/html;profile=mcp-app',
               _meta: buildMcpAppResourceMeta(ctx.daemonUrl()),
             },
