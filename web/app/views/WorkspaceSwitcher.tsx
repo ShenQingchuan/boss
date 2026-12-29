@@ -151,9 +151,9 @@ export function WorkspaceSwitcher({
                         </p>
                       </div>
 
-                      <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                      <div className="bw-danger-icon opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
                         <IconButton
-                          variant="ghost"
+                          variant="destructive"
                           size="sm"
                           label={t('unregister')}
                           tooltip={t('unregister')}

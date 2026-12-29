@@ -336,14 +336,16 @@ export function KanbanCardDrawer({
               onClick={() => setArchiveOpen(true)}
             />
           </div>
-          <Button
-            variant="destructive"
-            size="sm"
-            isDisabled={saving}
-            icon={<TrashIcon size={14} />}
-            label={t('deleteCard')}
-            onClick={() => void handleDelete()}
-          />
+          <span className="bw-danger-icon inline-flex">
+            <Button
+              variant="destructive"
+              size="sm"
+              isDisabled={saving}
+              icon={<TrashIcon size={14} />}
+              label={t('deleteCard')}
+              onClick={() => void handleDelete()}
+            />
+          </span>
         </div>
       </div>
 

@@ -38,10 +38,18 @@
     --ki-w: #ffffff;
   }
 
-  [data-astryx-theme="neutral"] [data-variant="destructive"] {
-    --ki-c: #ffffff;
-    --ki-e: #ffe4e6;
-    --ki-w: var(--color-error);
+  html[data-theme="light"] [data-variant="destructive"],
+  html[data-theme="light"] .bw-danger-icon {
+    --ki-c: #dc2626;
+    --ki-e: #991b1b;
+    --ki-w: #ffffff;
+  }
+
+  html[data-theme="dark"] [data-variant="destructive"],
+  html[data-theme="dark"] .bw-danger-icon {
+    --ki-c: #ef4444;
+    --ki-e: #fca5a5;
+    --ki-w: #ffffff;
   }
 
   html,
