@@ -1,67 +1,62 @@
 /**
  * Centralized icon exports backed by Kubai Icons (`kubai-icons-react`).
- * Semantic/object/nav icons use the signature Cobalt Blue + White layered root
- * package, while direct directional arrows, chevrons, and bare micro-glyphs
- * (`Arrow*`, `Chevron*`, `ExternalLink`, `Download`, `Rotate*`, `Check`, `Plus`, `X`)
- * use `kubai-icons-react/line` so they stay crisp and circle-free with hover animations.
+ * Uses direct subpath imports (`kubai-icons-react/icons/*` and `kubai-icons-react/line/icons/*`)
+ * so Vite never parses the 13,000+ barrel modules and bundles only the icons actually rendered.
  */
 import type { KubaiIconComponent, KubaiIconProps } from 'kubai-icons-react';
-import {
-  Archive as KbArchive,
-  CircleAlert as KbCircleAlert,
-  CircleCheck as KbCircleCheck,
-  CirclePlus as KbCirclePlus,
-  Eye as KbEye,
-  EyeOff as KbEyeOff,
-  FileCode as KbFileCode,
-  FileText as KbFileText,
-  Folder as KbFolder,
-  FolderOpen as KbFolderOpen,
-  FolderPlus as KbFolderPlus,
-  GitBranch as KbGitBranch,
-  HardDrive as KbHardDrive,
-  Home as KbHome,
-  Kanban as KbKanban,
-  Languages as KbLanguages,
-  Laptop as KbLaptop,
-  Layers as KbLayers,
-  LayoutDashboard as KbLayoutDashboard,
-  MessageSquare as KbMessageSquare,
-  Monitor as KbMonitor,
-  Moon as KbMoon,
-  Palette as KbPalette,
-  PenTool as KbPenTool,
-  Pencil as KbPencil,
-  Presentation as KbPresentation,
-  Save as KbSave,
-  Search as KbSearch,
-  Send as KbSend,
-  Sparkles as KbSparkles,
-  Sun as KbSun,
-  Trash as KbTrash,
-  TriangleAlert as KbTriangleAlert,
-  Wrench as KbWrench,
-} from 'kubai-icons-react';
-import {
-  ArrowLeft as KbLineArrowLeft,
-  ArrowUp as KbLineArrowUp,
-  ArrowUpRight as KbLineArrowUpRight,
-  Check as KbLineCheck,
-  ChevronDown as KbLineChevronDown,
-  ChevronRight as KbLineChevronRight,
-  Download as KbLineDownload,
-  ExternalLink as KbLineExternalLink,
-  LayoutGrid as KbLineLayoutGrid,
-  List as KbLineList,
-  PanelLeftClose as KbLinePanelLeftClose,
-  PanelLeftOpen as KbLinePanelLeftOpen,
-  PanelRightClose as KbLinePanelRightClose,
-  PanelRightOpen as KbLinePanelRightOpen,
-  Plus as KbLinePlus,
-  RotateCcw as KbLineRotateCcw,
-  RotateCw as KbLineRotateCw,
-  X as KbLineX,
-} from 'kubai-icons-react/line';
+import KbArchive from 'kubai-icons-react/icons/archive';
+import KbCircleAlert from 'kubai-icons-react/icons/circle-alert';
+import KbCircleCheck from 'kubai-icons-react/icons/circle-check';
+import KbCirclePlus from 'kubai-icons-react/icons/circle-plus';
+import KbEye from 'kubai-icons-react/icons/eye';
+import KbEyeOff from 'kubai-icons-react/icons/eye-off';
+import KbFileCode from 'kubai-icons-react/icons/file-code';
+import KbFileText from 'kubai-icons-react/icons/file-text';
+import KbFolder from 'kubai-icons-react/icons/folder';
+import KbFolderOpen from 'kubai-icons-react/icons/folder-open';
+import KbFolderPlus from 'kubai-icons-react/icons/folder-plus';
+import KbGitBranch from 'kubai-icons-react/icons/git-branch';
+import KbHardDrive from 'kubai-icons-react/icons/hard-drive';
+import KbHome from 'kubai-icons-react/icons/home';
+import KbKanban from 'kubai-icons-react/icons/kanban';
+import KbLanguages from 'kubai-icons-react/icons/languages';
+import KbLaptop from 'kubai-icons-react/icons/laptop';
+import KbLayers from 'kubai-icons-react/icons/layers';
+import KbLayoutDashboard from 'kubai-icons-react/icons/layout-dashboard';
+import KbMessageSquare from 'kubai-icons-react/icons/message-square';
+import KbMonitor from 'kubai-icons-react/icons/monitor';
+import KbMoon from 'kubai-icons-react/icons/moon';
+import KbPalette from 'kubai-icons-react/icons/palette';
+import KbPenTool from 'kubai-icons-react/icons/pen-tool';
+import KbPencil from 'kubai-icons-react/icons/pencil';
+import KbPresentation from 'kubai-icons-react/icons/presentation';
+import KbSave from 'kubai-icons-react/icons/save';
+import KbSearch from 'kubai-icons-react/icons/search';
+import KbSend from 'kubai-icons-react/icons/send';
+import KbSparkles from 'kubai-icons-react/icons/sparkles';
+import KbSun from 'kubai-icons-react/icons/sun';
+import KbTrash from 'kubai-icons-react/icons/trash';
+import KbTriangleAlert from 'kubai-icons-react/icons/triangle-alert';
+import KbWrench from 'kubai-icons-react/icons/wrench';
+
+import KbLineArrowLeft from 'kubai-icons-react/line/icons/arrow-left';
+import KbLineArrowUp from 'kubai-icons-react/line/icons/arrow-up';
+import KbLineArrowUpRight from 'kubai-icons-react/line/icons/arrow-up-right';
+import KbLineCheck from 'kubai-icons-react/line/icons/check';
+import KbLineChevronDown from 'kubai-icons-react/line/icons/chevron-down';
+import KbLineChevronRight from 'kubai-icons-react/line/icons/chevron-right';
+import KbLineDownload from 'kubai-icons-react/line/icons/download';
+import KbLineExternalLink from 'kubai-icons-react/line/icons/external-link';
+import KbLineLayoutGrid from 'kubai-icons-react/line/icons/layout-grid';
+import KbLineList from 'kubai-icons-react/line/icons/list';
+import KbLinePanelLeftClose from 'kubai-icons-react/line/icons/panel-left-close';
+import KbLinePanelLeftOpen from 'kubai-icons-react/line/icons/panel-left-open';
+import KbLinePanelRightClose from 'kubai-icons-react/line/icons/panel-right-close';
+import KbLinePanelRightOpen from 'kubai-icons-react/line/icons/panel-right-open';
+import KbLinePlus from 'kubai-icons-react/line/icons/plus';
+import KbLineRotateCcw from 'kubai-icons-react/line/icons/rotate-ccw';
+import KbLineRotateCw from 'kubai-icons-react/line/icons/rotate-cw';
+import KbLineX from 'kubai-icons-react/line/icons/x';
 
 function wrapLayered(Icon: KubaiIconComponent) {
   return function BossLayeredIcon({

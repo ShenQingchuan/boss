@@ -1,19 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AppShell } from '@astryxdesign/core/AppShell';
+import { Spinner } from '@astryxdesign/core/Spinner';
 import { Theme } from '@astryxdesign/core/theme';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 import type { WorkspaceSummary } from '../shared/types.ts';
 import { api, subscribeWorkspaceEvents } from './lib/api.ts';
-import { parseRoute, type RouteMatch } from './lib/router.ts';
+import { navigate, parseRoute, type RouteMatch } from './lib/router.ts';
 import { useAppStore } from './store/useAppStore.ts';
 import { TopBar } from './components/TopBar.tsx';
 import { ToastHost } from './components/UiPrimitives.tsx';
 import { WorkspaceSwitcher } from './views/WorkspaceSwitcher.tsx';
-import { SpecsView } from './views/SpecsView.tsx';
-import { EngineeringView } from './views/EngineeringView.tsx';
-import { KanbanView } from './views/KanbanView.tsx';
-import { ArtifactsGallery } from './views/ArtifactsGallery.tsx';
-import { ArtifactHost } from './views/ArtifactHost.tsx';
+
+// Code-split heavy workspace sub-views so the home Projects view paints immediately
+const SpecsView = lazy(() => import('./views/SpecsView.tsx').then((m) => ({ default: m.SpecsView })));
+const EngineeringView = lazy(() =>
+  import('./views/EngineeringView.tsx').then((m) => ({ default: m.EngineeringView })),
+);
+const KanbanView = lazy(() => import('./views/KanbanView.tsx').then((m) => ({ default: m.KanbanView })));
+const ArtifactsGallery = lazy(() =>
+  import('./views/ArtifactsGallery.tsx').then((m) => ({ default: m.ArtifactsGallery })),
+);
+const ArtifactHost = lazy(() => import('./views/ArtifactHost.tsx').then((m) => ({ default: m.ArtifactHost })));
+
+function ViewFallback() {
+  return (
+    <div className="flex-1 flex items-center justify-center">
+      <Spinner size="sm" aria-label="Loading" />
+    </div>
+  );
+}
 
 export function App() {
   const [route, setRoute] = useState<RouteMatch>(() => parseRoute(location.pathname, location.search));
@@ -37,6 +52,28 @@ export function App() {
     const onPop = () => setRoute(parseRoute(location.pathname, location.search));
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Support 0ms in-place navigation from Antigravity MCP App host without reloading the iframe
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.source !== window.parent) return;
+      const msg = ev.data;
+      if (msg && typeof msg === 'object' && msg.type === 'boss-navigate' && typeof msg.path === 'string') {
+        if (msg.path.startsWith('/')) {
+          navigate(msg.path, true);
+        }
+      }
+    };
+    window.addEventListener('message', onMessage);
+    if (window.parent && window.parent !== window) {
+      try {
+        window.parent.postMessage({ type: 'boss-web-ready' }, '*');
+      } catch {
+        /* ignore */
+      }
+    }
+    return () => window.removeEventListener('message', onMessage);
   }, []);
 
   const refreshWorkspaces = useCallback(async () => {
@@ -124,7 +161,7 @@ export function App() {
               onRefresh={refreshWorkspaces}
             />
           ) : (
-            <>
+            <Suspense fallback={<ViewFallback />}>
               {showSpecs && activeWid ? (
                 <div
                   key={`specs:${activeWid}`}
@@ -195,7 +232,7 @@ export function App() {
                   refreshToken={refreshToken}
                 />
               ) : null}
-            </>
+            </Suspense>
           )}
         </div>
         <ToastHost />

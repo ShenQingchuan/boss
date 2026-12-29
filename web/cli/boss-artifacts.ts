@@ -168,23 +168,34 @@ async function runMcp(): Promise<void> {
     }
     const isNotification = typeof req.method === 'string' && req.method.startsWith('notifications/');
     try {
-      const baseUrl = await ensureDaemon(bossRoot);
-      if (!baseUrl) {
-        if (!isNotification) {
-          writeMsg({
-            jsonrpc: '2.0',
-            id: req.id ?? null,
-            error: { code: -32001, message: 'Boss Web daemon is unavailable' },
-          });
+      let baseUrl: string | null = daemonUrlOf(bossRoot);
+      let res: Response | null = null;
+      try {
+        res = await fetch(`${baseUrl}/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: trimmed,
+          signal: AbortSignal.timeout(30_000),
+        });
+      } catch {
+        baseUrl = await ensureDaemon(bossRoot);
+        if (!baseUrl) {
+          if (!isNotification) {
+            writeMsg({
+              jsonrpc: '2.0',
+              id: req.id ?? null,
+              error: { code: -32001, message: 'Boss Web daemon is unavailable' },
+            });
+          }
+          continue;
         }
-        continue;
+        res = await fetch(`${baseUrl}/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: trimmed,
+          signal: AbortSignal.timeout(30_000),
+        });
       }
-      const res = await fetch(`${baseUrl}/mcp`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: trimmed,
-        signal: AbortSignal.timeout(30_000),
-      });
       if (isNotification || res.status === 204) continue;
       const text = (await res.text()).trim();
       if (text) process.stdout.write(`${text}\n`);

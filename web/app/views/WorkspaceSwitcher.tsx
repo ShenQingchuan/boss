@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -10,7 +10,10 @@ import type { WorkspaceSummary } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { navigate, workspaceHref } from '../lib/router.ts';
 import { useAppStore, useT } from '../store/useAppStore.ts';
-import { WorkspacePickerModal } from './WorkspacePickerModal.tsx';
+
+const WorkspacePickerModal = lazy(() =>
+  import('./WorkspacePickerModal.tsx').then((m) => ({ default: m.WorkspacePickerModal })),
+);
 import {
   ArrowUpRightIcon,
   FileTextIcon,
@@ -313,11 +316,15 @@ export function WorkspaceSwitcher({
         )}
       </div>
 
-      <WorkspacePickerModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onRegistered={handleRegistered}
-      />
+      {modalOpen ? (
+        <Suspense fallback={null}>
+          <WorkspacePickerModal
+            open={modalOpen}
+            onClose={() => setModalOpen(false)}
+            onRegistered={handleRegistered}
+          />
+        </Suspense>
+      ) : null}
     </main>
   );
 }

@@ -162,6 +162,9 @@ export function renderMcpAppHtml(daemonOrigin: string): string {
       var fallback = document.getElementById('fallback');
       var openLink = document.getElementById('open-link');
       var currentUrl = defaultUrl;
+      var currentOrigin = new URL(defaultUrl).origin;
+      var frameReady = false;
+      var pendingPath = null;
       var nextRpcId = 1;
       var initRpcId = null;
       var canOpenLinks = false;
@@ -196,6 +199,18 @@ export function renderMcpAppHtml(daemonOrigin: string): string {
         }
       }
 
+      function sendSpaNavigate(path) {
+        try {
+          if (frame && frame.contentWindow) {
+            frame.contentWindow.postMessage({ type: 'boss-navigate', path: path }, currentOrigin);
+            return true;
+          }
+        } catch (err) {
+          /* ignore */
+        }
+        return false;
+      }
+
       function navigate(rawUrl) {
         var safeUrl = isAllowedUrl(rawUrl);
         if (!safeUrl) return;
@@ -204,6 +219,23 @@ export function renderMcpAppHtml(daemonOrigin: string): string {
         currentUrl = safeUrl;
         fallback.hidden = true;
         frame.hidden = false;
+        try {
+          var parsed = new URL(safeUrl);
+          if (parsed.origin === currentOrigin) {
+            var path = parsed.pathname + parsed.search + parsed.hash;
+            if (frameReady) {
+              sendSpaNavigate(path);
+            } else {
+              pendingPath = path;
+            }
+            return;
+          }
+          currentOrigin = parsed.origin;
+        } catch (err) {
+          /* fall through to src navigation */
+        }
+        frameReady = false;
+        pendingPath = null;
         frame.setAttribute('src', safeUrl);
       }
 
@@ -255,6 +287,15 @@ export function renderMcpAppHtml(daemonOrigin: string): string {
       });
 
       window.addEventListener('message', function (ev) {
+        if (frame && ev.source === frame.contentWindow && ev.data && ev.data.type === 'boss-web-ready') {
+          frameReady = true;
+          if (pendingPath) {
+            var target = pendingPath;
+            pendingPath = null;
+            sendSpaNavigate(target);
+          }
+          return;
+        }
         if (ev.source !== window.parent) return;
         var msg = ev.data;
         if (!msg || typeof msg !== 'object') return;

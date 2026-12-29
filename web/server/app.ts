@@ -8,6 +8,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import type { SessionRef } from '@shared/types';
 import { DocBridgeManager } from './doc-bridge.ts';
 import { SessionInbox } from './inbox.ts';
@@ -68,6 +69,21 @@ export function createBossWebApp(options: BossWebServerOptions): BossWebApp {
   const docBridge = new DocBridgeManager(options.bossRoot, studio, events, log);
   docBridgeRef = docBridge;
   const sessionBindings = new Map<string, SessionRef & { workspaceIds: string[] }>();
+  const assetCache = new Map<string, { raw: Buffer; gzip?: Buffer; mtimeMs: number }>();
+
+  const readCachedAsset = (filePath: string, compressible: boolean) => {
+    const mtimeMs = statSync(filePath).mtimeMs;
+    const hit = assetCache.get(filePath);
+    if (hit && hit.mtimeMs === mtimeMs) return hit;
+    const raw = readFileSync(filePath);
+    const entry = {
+      raw,
+      gzip: compressible && raw.length >= 1024 ? gzipSync(raw, { level: 6 }) : undefined,
+      mtimeMs,
+    };
+    assetCache.set(filePath, entry);
+    return entry;
+  };
 
   const deps: ApiDeps = {
     bossRoot: options.bossRoot,
@@ -136,13 +152,26 @@ export function createBossWebApp(options: BossWebServerOptions): BossWebApp {
         if (existsSync(candidate) && statSync(candidate).isFile()) {
           const isHtml = candidate.endsWith('.html') || candidate.endsWith('.htm');
           const isHashedAsset = url.pathname.startsWith('/assets/');
+          const compressible = /\.(?:js|mjs|css|html|svg|json)$/i.test(candidate);
           const cacheControl = isHtml
             ? 'no-store'
             : isHashedAsset
               ? 'public, max-age=31536000, immutable'
               : 'no-cache';
-          res.writeHead(200, { 'content-type': mimeTypeOf(candidate), 'cache-control': cacheControl });
-          res.end(readFileSync(candidate));
+          const entry = readCachedAsset(candidate, compressible);
+          const acceptEncoding = String(req.headers['accept-encoding'] ?? '');
+          if (entry.gzip && /\bgzip\b/i.test(acceptEncoding)) {
+            res.writeHead(200, {
+              'content-type': mimeTypeOf(candidate),
+              'content-encoding': 'gzip',
+              'cache-control': cacheControl,
+              vary: 'Accept-Encoding',
+            });
+            res.end(entry.gzip);
+          } else {
+            res.writeHead(200, { 'content-type': mimeTypeOf(candidate), 'cache-control': cacheControl });
+            res.end(entry.raw);
+          }
           return;
         }
       } catch {
