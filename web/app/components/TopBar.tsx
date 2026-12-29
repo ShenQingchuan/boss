@@ -196,7 +196,7 @@ export function TopBar({
           <Button
             variant="ghost"
             size="sm"
-            label={lang === 'zh' ? '中文' : 'EN'}
+            label={lang === 'zh' ? 'EN' : '中文'}
             tooltip={t('toggleLang')}
             icon={<LanguagesIcon size={15} />}
             onClick={toggleLang}
