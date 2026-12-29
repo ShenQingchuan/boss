@@ -24,6 +24,10 @@ Thumbs.db
 # 独立运行时与语言依赖缓存
 .runtime/
 node_modules/
+studio/node_modules/
+studio/dist/
+web/node_modules/
+web/dist/
 npm-debug.log*
 __pycache__/
 *.py[cod]

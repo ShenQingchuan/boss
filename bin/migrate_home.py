@@ -56,12 +56,15 @@ BOSS_OWNED_TOP_LEVEL: frozenset[str] = frozenset(
         "install.ps1",
         "install.sh",
         "node_modules",
+        "plugins",
         "profiles",
         "registry",
         "skills-router",
         "sources.json",
         "sources.lock.json",
+        "studio",
         "tests",
+        "web",
     }
 )
 
@@ -188,7 +191,14 @@ def _detect_installed_sync_service(boss_bin: Path) -> bool:
         payload = json.loads(res.stdout)
     except json.JSONDecodeError:
         return False
-    return bool(payload.get("installed"))
+    if payload.get("installed"):
+        return True
+    sync_info = payload.get("sync")
+    web_info = payload.get("web")
+    return bool(
+        (isinstance(sync_info, dict) and sync_info.get("installed"))
+        or (isinstance(web_info, dict) and web_info.get("installed"))
+    )
 
 
 def _run_installer(target_repo: Path) -> tuple[bool, str]:

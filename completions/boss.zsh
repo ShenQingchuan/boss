@@ -3,7 +3,7 @@
 # boss CLI 的 zsh 补全：子命令、选项和技能分类目录。
 _boss_completion() {
   local cur prev command
-  local -a commands options skill_dirs profiles actions
+  local -a commands options skill_dirs profiles actions targets
   cur="${words[CURRENT]}"
   prev="${words[CURRENT - 1]}"
   command="${words[2]}"
@@ -14,16 +14,18 @@ _boss_completion() {
       _describe 'boss option' options
     else
       commands=(
-        'kanban:启动或停止项目任务看板'
+        'artifacts:在 Boss Web 中打开项目 Artifacts 工作区'
+        'kanban:初始化并在 Boss Web 中打开产品交付看板'
         'code:启动或停止网页代码编辑器'
-        'service:管理后台定时自动同步服务'
+        'service:管理后台定时同步与 Boss Web 守护服务'
         'list-skills:查看技能概览或完整子树'
         'search-skills:按多个关键词搜索技能'
         'show-skill:按技能名定位入口'
         'overview:查看全部 Profile、激活状态与技能分类纵览'
         'list-profiles:查看全部 Profile 及启用状态'
-        'doctor:综合自检（泄露/钩子/技能规范）'
+        'doctor:综合自检（泄露/钩子/插件/技能规范）'
         'install-hooks:为 AI 客户端注入 SessionStart 钩子'
+        'install-plugin:为 Antigravity 安装/更新 Boss 插件'
         'upgrade:升级 boss 框架（拉取本仓库更新）'
         'link-skills:为各 Harness 技能目录投影 boss 单一入口'
         'migrate-home:把 boss 仓库从旧路径迁至 ~/.boss 并刷新全链路'
@@ -43,7 +45,67 @@ _boss_completion() {
   fi
 
   case "$command" in
-    kanban|code)
+    artifacts)
+      if [[ "$prev" == "--project-dir" || "$prev" == "-C" ]]; then
+        _files -/
+        return
+      fi
+      if [[ "$prev" == "--spec" || "$prev" == "--open" || "$prev" == "-p" || "$prev" == "--port" ]]; then
+        return
+      fi
+      if [[ "$cur" == -* ]]; then
+        options=(
+          '--project-dir:项目工作区目录'
+          '-C:项目工作区目录'
+          '--spec:定位到指定 Spec'
+          '--open:直接打开指定 artifact'
+          '-p:指定 Boss Web 端口'
+          '--port:指定 Boss Web 端口'
+          '--no-open:仅注册并打印 URL，不打开浏览器'
+          '-h:查看帮助'
+          '--help:查看帮助'
+        )
+        _describe 'artifacts option' options
+      else
+        actions=('unregister:从工作区列表移除项目')
+        _describe 'action' actions
+        _files -/
+      fi
+      ;;
+    kanban)
+      if [[ "$prev" == "--project-dir" || "$prev" == "-C" ]]; then
+        _files -/
+        return
+      fi
+      if [[ "$prev" == "--mode" ]]; then
+        options=('serial:串行模式' 'parallel:并行模式')
+        _describe 'kanban mode' options
+        return
+      fi
+      if [[ "$prev" == "--wip-limit" || "$prev" == "-p" || "$prev" == "--port" ]]; then
+        return
+      fi
+      if [[ "$cur" == -* ]]; then
+        options=(
+          '--project-dir:项目工作区目录'
+          '-C:项目工作区目录'
+          '--mode:首次初始化交付模式（serial|parallel）'
+          '--wip-limit:首次初始化进行中上限'
+          '--init-only:仅初始化纯数据骨架'
+          '--no-open:不自动打开浏览器'
+          '-p:指定 Boss Web 端口'
+          '--port:指定 Boss Web 端口'
+          '-h:查看帮助'
+          '--help:查看帮助'
+        )
+        _describe 'kanban option' options
+      else
+        actions=('stop:提示使用 boss service stop web')
+        _describe 'action' actions
+        _files -/
+      fi
+      ;;
+    code)
       if [[ "$prev" == "-p" || "$prev" == "--port" ]]; then
         return
       fi
@@ -63,21 +125,25 @@ _boss_completion() {
           _describe 'command option' options
         else
           actions=(
-            'start:安装并启用后台定时同步服务'
-            'stop:停止并停用后台定时同步服务'
-            'restart:按已保存或新参数重启同步服务'
-            'status:查看定时同步服务状态与最近执行记录'
+            'start:安装并启用后台服务'
+            'stop:停止并停用后台服务'
+            'restart:按已保存或新参数重启服务'
+            'status:查看服务状态与最近执行记录'
             'run:立即在前台执行一次同步'
-            'logs:查看后台同步日志'
+            'logs:查看后台日志（sync 或 web）'
             'uninstall:停止并删除系统级服务配置'
           )
           _describe 'service subcommand' actions
         fi
         return
       fi
+      if (( CURRENT == 4 )) && [[ "${words[3]}" != "run" ]] && [[ "$cur" != -* ]]; then
+        targets=('all:全部服务' 'sync:定时同步服务' 'web:Boss Web 守护服务')
+        _describe 'service target' targets
+      fi
       case "${words[3]}" in
         start|restart)
-          if [[ "$prev" == "--at" || "$prev" == "--interval" ]]; then
+          if [[ "$prev" == "--at" || "$prev" == "--interval" || "$prev" == "--port" || "$prev" == "-p" || "$prev" == "--host" ]]; then
             return
           fi
           options=(
@@ -85,6 +151,9 @@ _boss_completion() {
             '--interval:按固定间隔同步（如 6h、30m）'
             '--only-private:仅同步已启用的私有 Profile'
             '--all:同步默认与全部已启用私有 Profile'
+            '--port:指定 Boss Web 端口（默认 3055）'
+            '-p:指定 Boss Web 端口（默认 3055）'
+            '--host:指定 Boss Web 监听地址'
             '-h:查看帮助'
             '--help:查看帮助'
           )
@@ -115,6 +184,16 @@ _boss_completion() {
           _describe 'service option' options
           ;;
       esac
+      ;;
+    install-plugin)
+      options=(
+        '--check:仅检查插件安装状态'
+        '--uninstall:卸载 Antigravity Boss 插件'
+        '--force:强制创建并安装'
+        '-h:查看帮助'
+        '--help:查看帮助'
+      )
+      _describe 'install-plugin option' options
       ;;
     list-skills)
       skill_dirs=("${(@f)$(command boss _complete skill-dirs "$cur" 2>/dev/null)}")
@@ -211,7 +290,6 @@ _boss_completion() {
     bun|python|node)
       _files
       ;;
-
   esac
 }
 

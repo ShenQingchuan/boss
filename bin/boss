@@ -10,9 +10,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from boss_code_service import cmd_code
 from boss_runtime import RUNTIME_COMMANDS, cmd_runtime
-from boss_services import cmd_code, cmd_kanban
-from boss_sync_service import cmd_service
+from boss_service_cli import cmd_service
+from boss_web_client import cmd_artifacts, cmd_kanban
 from skill_boss_profiles import (
     discover_profile_names,
     load_active_profile_names,
@@ -81,14 +82,12 @@ def cmd_complete(args: list[str]) -> int:
 
 def cmd_list(args: list[str]) -> int:
     """查看技能概览或完整展开指定分类。"""
-    list_script = ROUTER_SCRIPTS_DIR / "list_skills.py"
-    return run_python_script(list_script, args)
+    return run_python_script(ROUTER_SCRIPTS_DIR / "list_skills.py", args)
 
 
 def cmd_search(args: list[str]) -> int:
     """按多个关键词搜索全部技能。"""
-    search_script = ROUTER_SCRIPTS_DIR / "search_skills.py"
-    return run_python_script(search_script, args)
+    return run_python_script(ROUTER_SCRIPTS_DIR / "search_skills.py", args)
 
 
 def cmd_show(args: list[str]) -> int:
@@ -116,10 +115,14 @@ def cmd_install_hooks(args: list[str]) -> int:
     return run_python_script(BIN_DIR / "client_hooks.py", args)
 
 
+def cmd_install_plugin(args: list[str]) -> int:
+    """为 Antigravity 安装/检查/卸载 Boss 插件（~/.gemini/config/plugins/boss）。"""
+    return run_python_script(BIN_DIR / "antigravity_plugin.py", args)
+
+
 def cmd_sync(args: list[str]) -> int:
     """依据 sources.json 一键同步第三方技能（类似 npm install）"""
-    sync_script = BIN_DIR / "sync_skills.py"
-    return run_python_script(sync_script, args)
+    return run_python_script(BIN_DIR / "sync_skills.py", args)
 
 
 def cmd_upgrade(args: list[str]) -> int:
@@ -175,15 +178,14 @@ boss - 个人 Agent 技能治理框架 CLI
   boss <命令> [选项...]
 
 可用命令:
-  kanban [stop] [项目路径] [--port 5173]
-                             启动或停止项目工作区 .agents/kanban/ 下的网页看板服务（默认端口 5173）
-                             启动: boss kanban [路径] [--port 5173]
-                             停止: boss kanban stop [路径] [--port 5173]
-                             支持传参: -p, --port (指定端口)
+  artifacts [--project-dir <路径>] [--spec <名>] [--open <slug>] [--no-open]
+                             在 Boss Web 中打开项目的 Artifacts 工作区（自动注册并按需启动）
+                             支持: unregister [路径]（从工作区列表移除，不删除项目文件）
+  kanban [--project-dir <路径>] [--mode serial|parallel] [--init-only] [--no-open]
+                             初始化纯数据版 .agents/kanban/ 并在 Boss Web 中打开产品交付看板
+                             提示: 看板已并入 Boss Web，停止请用 `boss service stop web`
   code [stop] [项目路径] [--port 6063]
                              启动或停止轻量网页 VS Code 编辑器 (基于 coderaft)
-                             启动并自动打开浏览器: boss code [路径] [--port 6063]
-                             停止: boss code stop [--port 6063]
                              特性: 自动打开浏览器，闲置 2 小时无操作自动关闭守护
   list-skills [分类路径]      无参数时查看顶层概览；指定路径时完整展开该子树
                              例如: boss list-skills dev/frontend
@@ -194,15 +196,18 @@ boss - 个人 Agent 技能治理框架 CLI
   overview [Profile名]       查看全部 Profile、激活状态及下属技能分类纵览（默认简略输出）
                              支持传参: --tree（展开技能树）、--json、-i/--interactive（交互式浏览）
   list-profiles              列出默认与 profiles/ 下全部私有 Profile 的启用状态和技能数
-  doctor                     综合自检：默认检查平铺技能泄露与客户端 SessionStart 钩子
+  doctor                     综合自检：默认检查平铺技能泄露与客户端钩子/插件
                              支持传参: -s/--skill（技能规范与死链检查）、--all（全部检查）、--include-synced、--strict
   install-hooks              为本机已安装的 Claude Code / Antigravity 注入 SessionStart 钩子
                              支持传参: --client <all|claude|antigravity>、--check（只检查不写入）
+  install-plugin             为 Antigravity 安装/更新 Boss 插件（~/.gemini/config/plugins/boss）
+                             支持传参: --check、--uninstall、--force
   sync-skills                同步默认 Profile 及 config.json 中启用的私有 Profile
                              支持传参: --check（仅检查是否有更新）、--only-private（仅同步私有 Profile）
-  service <子命令> [选项]    管理跨平台用户态后台定时同步服务（默认每天 09:00 自动同步）
+  service <子命令> [all|sync|web] [选项]
+                             管理跨平台用户态后台服务（定时同步 sync + Boss Web 常驻守护 web）
                              子命令: start | stop | restart | status | run | logs | uninstall
-                             例如: boss service start --at 09:00 / boss service start --interval 6h
+                             例如: boss service start web --port 3055 / boss service start sync --interval 6h
   upgrade                    拉取本仓库 Git 更新，并按变更自动重新安装或同步技能
                              支持传参: --check（仅检查是否有更新，不拉取）
   link-skills                为各 Harness 技能目录（~/.agents/skills、~/.claude/skills 等）投影 boss 单一入口
@@ -238,6 +243,7 @@ def main() -> int:
         return cmd_runtime(command, extra_args)
 
     dispatch_map = {
+        "artifacts": cmd_artifacts,
         "kanban": cmd_kanban,
         "code": cmd_code,
         "service": cmd_service,
@@ -248,6 +254,7 @@ def main() -> int:
         "list-profiles": cmd_list_profiles,
         "doctor": cmd_doctor,
         "install-hooks": cmd_install_hooks,
+        "install-plugin": cmd_install_plugin,
         "sync-skills": cmd_sync,
         "upgrade": cmd_upgrade,
         "setup-runtime": cmd_setup_runtime,

@@ -14,7 +14,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +26,7 @@ REPO_ROOT = BIN_DIR.parent
 if str(BIN_DIR) not in sys.path:
     sys.path.insert(0, str(BIN_DIR))
 
+import antigravity_plugin  # noqa: E402
 import client_hooks  # noqa: E402
 import harness_skills  # noqa: E402
 import skill_doctor  # noqa: E402
@@ -255,6 +259,73 @@ def check_client_hooks(
     return items, issues
 
 
+def check_antigravity_plugin(
+    home: Path | None = None,
+    repo_root: Path = REPO_ROOT,
+) -> tuple[list[CheckItem], list[EnvIssue]]:
+    """检查 ~/.gemini/config/plugins/boss 插件状态（与 hooks.json 共存检查）。"""
+    status = antigravity_plugin.inspect_plugin(home=home, repo_root=repo_root)
+    if status.state == "not-installed":
+        return [], []
+    label = f"Antigravity Boss 插件 ({status.plugin_dir})"
+    if status.state == "installed":
+        return [CheckItem("plugin", label, True, status.detail)], []
+    level = "warning" if status.state in ("missing", "disabled") else "error"
+    return (
+        [CheckItem("plugin", label, False, status.detail, status.fix, level)],
+        [EnvIssue(level, "plugin", label, status.detail, status.fix)],
+    )
+
+
+def _read_web_service_port(repo_root: Path) -> tuple[str, int] | None:
+    """若已配置 Boss Web 守护服务，返回 (host, port)；未配置返回 None。"""
+    local_dir = repo_root / ".local"
+    for filename in ("web-service-runtime.json", "web-service.json"):
+        cfg_path = local_dir / filename
+        if not cfg_path.is_file():
+            continue
+        try:
+            data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(data, dict) and isinstance(data.get("port"), int):
+            host = str(data.get("host") or "127.0.0.1")
+            return host, data["port"]
+    return None
+
+
+def check_web_daemon(
+    repo_root: Path = REPO_ROOT,
+    timeout: float = 1.5,
+) -> tuple[list[CheckItem], list[EnvIssue]]:
+    """检查 Boss Web 守护服务健康状态（未配置时跳过，异常时仅报 warning）。"""
+    target = _read_web_service_port(repo_root)
+    if target is None:
+        return [], []
+    host, port = target
+    url = f"http://{host}:{port}/api/health"
+    label = f"Boss Web ({host}:{port})"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            if resp.status == 200:
+                payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if isinstance(payload, dict) and payload.get("ok"):
+                    return [CheckItem("web", label, True, f"运行正常 (pid={payload.get('pid', '?')}, workspaces={payload.get('workspaceCount', 0)})")], []
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError) as exc:
+        msg = f"已配置但健康检查未通过（{exc}）"
+        fix = "boss service status web"
+        return (
+            [CheckItem("web", label, False, msg, fix, "warning")],
+            [EnvIssue("warning", "web", label, msg, fix)],
+        )
+    msg = "已配置但 /api/health 返回非预期响应"
+    fix = "boss service status web"
+    return (
+        [CheckItem("web", label, False, msg, fix, "warning")],
+        [EnvIssue("warning", "web", label, msg, fix)],
+    )
+
+
 def diagnose_environment(
     home: Path | None = None,
     repo_root: Path = REPO_ROOT,
@@ -262,7 +333,12 @@ def diagnose_environment(
 ) -> tuple[list[CheckItem], list[EnvIssue]]:
     skill_items, skill_issues = check_skill_directories(home=home, repo_root=repo_root)
     hook_items, hook_issues = check_client_hooks(home=home, hook_script=hook_script)
-    return skill_items + hook_items, skill_issues + hook_issues
+    plugin_items, plugin_issues = check_antigravity_plugin(home=home, repo_root=repo_root)
+    web_items, web_issues = check_web_daemon(repo_root=repo_root)
+    return (
+        skill_items + hook_items + plugin_items + web_items,
+        skill_issues + hook_issues + plugin_issues + web_issues,
+    )
 
 
 def _item_icon(item: CheckItem) -> str:
@@ -276,6 +352,8 @@ def render_environment(items: list[CheckItem], issues: list[EnvIssue]) -> list[s
 
     skill_items = [item for item in items if item.category == "skills"]
     hook_items = [item for item in items if item.category == "hooks"]
+    plugin_items = [item for item in items if item.category == "plugin"]
+    web_items = [item for item in items if item.category == "web"]
 
     lines.append("")
     lines.append("1. 仓库与 Harness 技能目录（单一入口监控）")
@@ -290,6 +368,26 @@ def render_environment(items: list[CheckItem], issues: list[EnvIssue]) -> list[s
         lines.append("  ⏭  未检测到支持 SessionStart 钩子的客户端（Claude Code / Antigravity）")
     else:
         for item in hook_items:
+            lines.append(f"  {_item_icon(item)} {item.target}: {item.message}")
+            if not item.ok and item.fix:
+                lines.append(f"     修复建议：{item.fix}")
+
+    lines.append("")
+    lines.append("3. Antigravity Boss 插件")
+    if not plugin_items:
+        lines.append("  ⏭  未检测到 ~/.gemini/config 目录")
+    else:
+        for item in plugin_items:
+            lines.append(f"  {_item_icon(item)} {item.target}: {item.message}")
+            if not item.ok and item.fix:
+                lines.append(f"     修复建议：{item.fix}")
+
+    lines.append("")
+    lines.append("4. Boss Web 守护服务")
+    if not web_items:
+        lines.append("  ⏭  尚未配置后台 Boss Web 服务（可按需运行 boss service start web）")
+    else:
+        for item in web_items:
             lines.append(f"  {_item_icon(item)} {item.target}: {item.message}")
             if not item.ok and item.fix:
                 lines.append(f"     修复建议：{item.fix}")

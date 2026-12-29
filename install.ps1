@@ -118,6 +118,12 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "⚠️  客户端 SessionStart 钩子未能注入，可稍后手动执行: boss install-hooks" -ForegroundColor Yellow
 }
 
+# 为本机已安装的 Antigravity 安装/更新 Boss 插件（未检测到 ~/.gemini/config 时自动跳过）
+& $CmdWrapper install-plugin
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "⚠️  Antigravity Boss 插件未能安装，可稍后手动执行: boss install-plugin" -ForegroundColor Yellow
+}
+
 # 3. 自动检测并写入用户环境变量 PATH，兼容已有条目的大小写和末尾斜杠差异
 $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $NormalizedUserBinDir = $UserBinDir.TrimEnd('\')
@@ -152,13 +158,95 @@ if ([string]::IsNullOrEmpty($ProfileContent) -or -not $ProfileContent.Contains($
 }
 Write-Host "✓ 已配置 PowerShell Tab 自动补全: $ProfilePath" -ForegroundColor Green
 
-# 先准备独立运行时，保证 Skill 不依赖宿主机器上的工具版本
+# 先准备独立运行时，保证 Skill 与 Boss Web/Studio 不依赖宿主机器上的工具版本
 Write-Host ""
 Write-Host "🔄 正在准备独立运行时..." -ForegroundColor Cyan
 & $CmdWrapper setup-runtime
 if ($LASTEXITCODE -ne 0) {
     throw "独立运行时准备失败。请检查网络后重新运行 install.ps1，或手动执行 boss setup-runtime。"
 }
+
+# 按需构建 studio/ 与 web/ 产物（dist/ 不入 Git，跨机器首次安装或源码更新时自动构建，离线时非致命跳过）
+function Ensure-BossJsWorkspace {
+    param(
+        [string]$Name,
+        [string]$SentinelRelPath,
+        [string[]]$RequiredRelPaths
+    )
+    $WsDir = Join-Path $RepoRoot $Name
+    $PkgJson = Join-Path $WsDir "package.json"
+    if (-not (Test-Path $PkgJson)) { return }
+
+    $Sentinel = Join-Path $WsDir $SentinelRelPath
+    $NeedsBuild = $false
+    foreach ($Rel in $RequiredRelPaths) {
+        if (-not (Test-Path (Join-Path $WsDir $Rel))) {
+            $NeedsBuild = $true
+            break
+        }
+    }
+
+    if (-not $NeedsBuild) {
+        $SentinelTime = (Get-Item $Sentinel).LastWriteTimeUtc
+        $NewerSource = Get-ChildItem -Path $WsDir -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.FullName -notmatch '([\\/])(node_modules|dist|\.git)([\\/]|$)' -and
+                $_.LastWriteTimeUtc -gt $SentinelTime
+            } |
+            Select-Object -First 1
+        if ($NewerSource) { $NeedsBuild = $true }
+    }
+
+    if (-not $NeedsBuild) {
+        Write-Host "✓ $Name 构建产物已是最新，跳过构建" -ForegroundColor Green
+        return
+    }
+
+    Write-Host "🔄 正在准备 $Name 产物..." -ForegroundColor Cyan
+    $NodeModules = Join-Path $WsDir "node_modules"
+    $BunLock = Join-Path $WsDir "bun.lock"
+    $NeedsInstall = -not (Test-Path $NodeModules)
+    if (-not $NeedsInstall) {
+        $NmTime = (Get-Item $NodeModules).LastWriteTimeUtc
+        if ((Get-Item $PkgJson).LastWriteTimeUtc -gt $NmTime) { $NeedsInstall = $true }
+        if ((Test-Path $BunLock) -and ((Get-Item $BunLock).LastWriteTimeUtc -gt $NmTime)) { $NeedsInstall = $true }
+    }
+
+    Push-Location $WsDir
+    try {
+        if ($NeedsInstall) {
+            & $CmdWrapper bun install --registry=https://registry.npmjs.org
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "⚠️  $Name 依赖安装失败（可能处于离线环境），已跳过构建。网络恢复后请手动运行:" -ForegroundColor Yellow
+                Write-Host "   cd `"$WsDir`" && boss bun install --registry=https://registry.npmjs.org && boss node scripts/build.mjs" -ForegroundColor Yellow
+                return
+            }
+            if (Test-Path $NodeModules) {
+                (Get-Item $NodeModules).LastWriteTimeUtc = [DateTime]::UtcNow
+            }
+        }
+
+        & $CmdWrapper node scripts/build.mjs
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "⚠️  $Name 构建失败，已继续安装。请稍后手动运行:" -ForegroundColor Yellow
+            Write-Host "   cd `"$WsDir`" && boss bun install --registry=https://registry.npmjs.org && boss node scripts/build.mjs" -ForegroundColor Yellow
+            return
+        }
+        Write-Host "✓ $Name 构建完成" -ForegroundColor Green
+    } catch {
+        Write-Host "⚠️  $Name 构建异常（$($_.Exception.Message)），已继续安装。请稍后手动运行:" -ForegroundColor Yellow
+        Write-Host "   cd `"$WsDir`" && boss bun install --registry=https://registry.npmjs.org && boss node scripts/build.mjs" -ForegroundColor Yellow
+    } finally {
+        Pop-Location
+    }
+}
+
+Write-Host ""
+Write-Host "🔄 正在检查 Boss Studio 与 Boss Web 构建产物..." -ForegroundColor Cyan
+Ensure-BossJsWorkspace -Name "studio" -SentinelRelPath "dist\server\cli.mjs" `
+    -RequiredRelPaths @("dist\server\cli.mjs", "dist\frame-host\frame-host.mjs")
+Ensure-BossJsWorkspace -Name "web" -SentinelRelPath "dist\server.mjs" `
+    -RequiredRelPaths @("dist\server.mjs", "dist\boss-artifacts.mjs", "dist\app\index.html")
 
 # 首次安装直接拉齐技能库；重复安装时同步脚本会按指纹幂等处理
 Write-Host ""

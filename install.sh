@@ -119,6 +119,11 @@ if ! "$TARGET_CMD" install-hooks; then
     echo "⚠️  客户端 SessionStart 钩子未能注入，可稍后手动执行: boss install-hooks" >&2
 fi
 
+# 为本机已安装的 Antigravity 安装/更新 Boss 插件（未检测到 ~/.gemini/config 时自动跳过）
+if ! "$TARGET_CMD" install-plugin; then
+    echo "⚠️  Antigravity Boss 插件未能安装，可稍后手动执行: boss install-plugin" >&2
+fi
+
 # 4. 自动检测并配置 Shell 环境变量（免除手动编辑 ~/.zshrc / ~/.bashrc）
 DETECTED_RC=""
 SHELL_NAME="${SHELL##*/}"
@@ -173,13 +178,76 @@ case "$DETECTED_RC" in
         ;;
 esac
 
-# 先准备独立运行时，保证 Skill 不依赖宿主机器上的工具版本
+# 先准备独立运行时，保证 Skill 与 Boss Web/Studio 不依赖宿主机器上的工具版本
 echo ""
 echo "🔄 正在准备独立运行时..."
 if ! "$TARGET_CMD" setup-runtime; then
     echo "❌ 独立运行时准备失败。请检查网络后重新运行 install.sh，或手动执行 boss setup-runtime。" >&2
     exit 1
 fi
+
+# 按需构建 studio/ 与 web/ 产物（dist/ 不入 Git，跨机器首次安装或源码更新时自动构建，离线时非致命跳过）
+ensure_js_workspace() {
+    ws_name="$1"
+    sentinel_rel="$2"
+    shift 2
+    ws_dir="$REPO_ROOT/$ws_name"
+    [ -f "$ws_dir/package.json" ] || return 0
+
+    sentinel="$ws_dir/$sentinel_rel"
+    needs_build=0
+    for req_rel in "$@"; do
+        if [ ! -f "$ws_dir/$req_rel" ]; then
+            needs_build=1
+            break
+        fi
+    done
+
+    if [ "$needs_build" -eq 0 ]; then
+        newer_src="$(find "$ws_dir" \( -name node_modules -o -name dist -o -name .git \) -prune -o -type f -newer "$sentinel" -print 2>/dev/null | head -n 1)"
+        if [ -n "$newer_src" ]; then
+            needs_build=1
+        fi
+    fi
+
+    if [ "$needs_build" -eq 0 ]; then
+        echo "✓ $ws_name 构建产物已是最新，跳过构建"
+        return 0
+    fi
+
+    echo "🔄 正在准备 $ws_name 产物..."
+    needs_install=0
+    if [ ! -d "$ws_dir/node_modules" ]; then
+        needs_install=1
+    elif [ "$ws_dir/package.json" -nt "$ws_dir/node_modules" ]; then
+        needs_install=1
+    elif [ -f "$ws_dir/bun.lock" ] && [ "$ws_dir/bun.lock" -nt "$ws_dir/node_modules" ]; then
+        needs_install=1
+    fi
+
+    if [ "$needs_install" -eq 1 ]; then
+        if ! (cd "$ws_dir" && "$TARGET_CMD" bun install --registry=https://registry.npmjs.org); then
+            echo "⚠️  $ws_name 依赖安装失败（可能处于离线环境），已跳过构建。网络恢复后请手动运行:" >&2
+            echo "   (cd \"$ws_dir\" && boss bun install --registry=https://registry.npmjs.org && boss node scripts/build.mjs)" >&2
+            return 0
+        fi
+        touch "$ws_dir/node_modules" 2>/dev/null || true
+    fi
+
+    if ! (cd "$ws_dir" && "$TARGET_CMD" node scripts/build.mjs); then
+        echo "⚠️  $ws_name 构建失败，已继续安装。请稍后手动运行:" >&2
+        echo "   (cd \"$ws_dir\" && boss bun install --registry=https://registry.npmjs.org && boss node scripts/build.mjs)" >&2
+        return 0
+    fi
+    echo "✓ $ws_name 构建完成"
+}
+
+echo ""
+echo "🔄 正在检查 Boss Studio 与 Boss Web 构建产物..."
+ensure_js_workspace "studio" "dist/server/cli.mjs" \
+    "dist/server/cli.mjs" "dist/frame-host/frame-host.mjs"
+ensure_js_workspace "web" "dist/server.mjs" \
+    "dist/server.mjs" "dist/boss-artifacts.mjs" "dist/app/index.html"
 
 # 首次安装直接拉齐技能库；重复安装时同步脚本会按指纹幂等处理
 echo ""

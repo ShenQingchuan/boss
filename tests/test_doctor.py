@@ -16,6 +16,7 @@ BIN_DIR = REPO_ROOT / "bin"
 if str(BIN_DIR) not in sys.path:
     sys.path.insert(0, str(BIN_DIR))
 
+import antigravity_plugin
 import client_hooks
 import doctor
 import harness_skills
@@ -55,8 +56,44 @@ class DoctorEnvironmentTests(unittest.TestCase):
         self.assertTrue(ok_claude)
         self.assertTrue(ok_agy)
 
+        write(self.repo / "plugins" / "antigravity" / "plugin.json", json.dumps({"name": "boss"}))
+        node_exe = self.repo / ".runtime" / "node" / "bin" / "node"
+        write(node_exe, "#!/bin/sh\n")
+        node_exe.chmod(0o755)
+        write(self.repo / "web" / "dist" / "boss-artifacts.mjs", "// stub\n")
+        ok_plugin, _ = antigravity_plugin.install_plugin(home=self.home, repo_root=self.repo)
+        self.assertTrue(ok_plugin)
+
         _, issues = doctor.diagnose_environment(home=self.home, repo_root=self.repo, hook_script=self.hook_script)
         self.assertEqual(issues, [])
+
+    def test_doctor_reports_antigravity_plugin_and_web_daemon_sections(self) -> None:
+        (self.home / ".gemini" / "config").mkdir(parents=True)
+        items, issues = doctor.check_antigravity_plugin(home=self.home, repo_root=self.repo)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(issues[0].level, "warning")
+
+        # Hook collision is reported as error
+        write(self.repo / "plugins" / "antigravity" / "plugin.json", json.dumps({"name": "boss"}))
+        node_exe = self.repo / ".runtime" / "node" / "bin" / "node"
+        write(node_exe, "#!/bin/sh\n")
+        node_exe.chmod(0o755)
+        write(self.repo / "web" / "dist" / "boss-artifacts.mjs", "// stub\n")
+        antigravity_plugin.install_plugin(home=self.home, repo_root=self.repo)
+        hooks_path = antigravity_plugin.plugin_install_dir(self.home) / "hooks.json"
+        hooks = json.loads(hooks_path.read_text(encoding="utf-8"))
+        hooks[client_hooks.ANTIGRAVITY_HOOK_NAME] = {"SessionStart": []}
+        write(hooks_path, json.dumps(hooks))
+        _, collision_issues = doctor.check_antigravity_plugin(home=self.home, repo_root=self.repo)
+        self.assertEqual(collision_issues[0].level, "error")
+
+        # Unconfigured web daemon is skipped; unreachable configured web daemon warns
+        w_items, w_issues = doctor.check_web_daemon(repo_root=self.repo)
+        self.assertEqual((w_items, w_issues), ([], []))
+        write(self.repo / ".local" / "web-service.json", json.dumps({"host": "127.0.0.1", "port": 1}))
+        w_items, w_issues = doctor.check_web_daemon(repo_root=self.repo, timeout=0.2)
+        self.assertEqual(len(w_items), 1)
+        self.assertEqual(w_issues[0].level, "warning")
 
     def test_warns_when_repo_still_lives_in_legacy_agents_skills(self) -> None:
         legacy_repo = self.home / ".agents" / "skills"

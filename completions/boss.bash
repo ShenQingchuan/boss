@@ -1,7 +1,7 @@
 # boss CLI 的 Bash 补全：子命令、选项和技能分类目录。
 _boss_completion() {
   local cur prev command line
-  local commands="kanban code service list-skills search-skills show-skill overview list-profiles doctor install-hooks link-skills migrate-home link-claude-skills sync-skills build-system-prompt upgrade setup-runtime bun uv python node npm"
+  local commands="artifacts kanban code service list-skills search-skills show-skill overview list-profiles doctor install-hooks install-plugin link-skills migrate-home link-claude-skills sync-skills build-system-prompt upgrade setup-runtime bun uv python node npm"
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD - 1]}"
@@ -17,7 +17,41 @@ _boss_completion() {
   fi
 
   case "$command" in
-    kanban|code)
+    artifacts)
+      if [[ "$prev" == "--project-dir" || "$prev" == "-C" ]]; then
+        while IFS= read -r line; do COMPREPLY+=("$line"); done < <(compgen -d -- "$cur")
+        return
+      fi
+      if [[ "$prev" == "--spec" || "$prev" == "--open" || "$prev" == "-p" || "$prev" == "--port" ]]; then
+        return
+      fi
+      if [[ "$cur" == -* ]]; then
+        COMPREPLY=( $(compgen -W "--project-dir -C --spec --open -p --port --no-open -h --help" -- "$cur") )
+      else
+        COMPREPLY=( $(compgen -W "unregister" -- "$cur") )
+        while IFS= read -r line; do COMPREPLY+=("$line"); done < <(compgen -d -- "$cur")
+      fi
+      ;;
+    kanban)
+      if [[ "$prev" == "--project-dir" || "$prev" == "-C" ]]; then
+        while IFS= read -r line; do COMPREPLY+=("$line"); done < <(compgen -d -- "$cur")
+        return
+      fi
+      if [[ "$prev" == "--mode" ]]; then
+        COMPREPLY=( $(compgen -W "serial parallel" -- "$cur") )
+        return
+      fi
+      if [[ "$prev" == "--wip-limit" || "$prev" == "-p" || "$prev" == "--port" ]]; then
+        return
+      fi
+      if [[ "$cur" == -* ]]; then
+        COMPREPLY=( $(compgen -W "--project-dir -C --mode --wip-limit --init-only --no-open -p --port -h --help" -- "$cur") )
+      else
+        COMPREPLY=( $(compgen -W "stop" -- "$cur") )
+        while IFS= read -r line; do COMPREPLY+=("$line"); done < <(compgen -d -- "$cur")
+      fi
+      ;;
+    code)
       if [[ "$prev" == "-p" || "$prev" == "--port" ]]; then
         return
       fi
@@ -25,9 +59,7 @@ _boss_completion() {
         COMPREPLY=( $(compgen -W "-p --port -h --help" -- "$cur") )
       else
         COMPREPLY=( $(compgen -W "stop" -- "$cur") )
-        while IFS= read -r line; do
-          COMPREPLY+=("$line")
-        done < <(compgen -d -- "$cur")
+        while IFS= read -r line; do COMPREPLY+=("$line"); done < <(compgen -d -- "$cur")
       fi
       ;;
     service)
@@ -39,15 +71,18 @@ _boss_completion() {
         fi
         return
       fi
+      if (( COMP_CWORD == 3 )) && [[ "${COMP_WORDS[2]}" != "run" ]] && [[ "$cur" != -* ]]; then
+        COMPREPLY=( $(compgen -W "all sync web" -- "$cur") )
+      fi
       case "${COMP_WORDS[2]}" in
         start|restart)
-          if [[ "$prev" == "--at" || "$prev" == "--interval" ]]; then
+          if [[ "$prev" == "--at" || "$prev" == "--interval" || "$prev" == "--port" || "$prev" == "-p" || "$prev" == "--host" ]]; then
             return
           fi
-          COMPREPLY=( $(compgen -W "--at --interval --only-private --all -h --help" -- "$cur") )
+          COMPREPLY+=( $(compgen -W "--at --interval --only-private --all --port -p --host -h --help" -- "$cur") )
           ;;
         status)
-          COMPREPLY=( $(compgen -W "--json -h --help" -- "$cur") )
+          COMPREPLY+=( $(compgen -W "--json -h --help" -- "$cur") )
           ;;
         run)
           COMPREPLY=( $(compgen -W "--only-private --all -h --help" -- "$cur") )
@@ -56,17 +91,18 @@ _boss_completion() {
           if [[ "$prev" == "-n" || "$prev" == "--lines" ]]; then
             return
           fi
-          COMPREPLY=( $(compgen -W "-n --lines -h --help" -- "$cur") )
+          COMPREPLY+=( $(compgen -W "-n --lines -h --help" -- "$cur") )
           ;;
         stop|uninstall)
-          COMPREPLY=( $(compgen -W "-h --help" -- "$cur") )
+          COMPREPLY+=( $(compgen -W "-h --help" -- "$cur") )
           ;;
       esac
       ;;
+    install-plugin)
+      COMPREPLY=( $(compgen -W "--check --uninstall --force -h --help" -- "$cur") )
+      ;;
     list-skills)
-      while IFS= read -r line; do
-        COMPREPLY+=("$line")
-      done < <(command boss _complete skill-dirs "$cur" 2>/dev/null)
+      while IFS= read -r line; do COMPREPLY+=("$line"); done < <(command boss _complete skill-dirs "$cur" 2>/dev/null)
       ;;
     overview)
       if [[ "$cur" == -* ]]; then
@@ -78,9 +114,7 @@ _boss_completion() {
       fi
       ;;
     search-skills)
-      if [[ "$prev" == "--limit" ]]; then
-        return
-      fi
+      if [[ "$prev" == "--limit" ]]; then return; fi
       COMPREPLY=( $(compgen -W "--limit -h --help" -- "$cur") )
       ;;
     doctor)
@@ -102,9 +136,7 @@ _boss_completion() {
       ;;
     migrate-home)
       if [[ "$prev" == "--to" ]]; then
-        while IFS= read -r line; do
-          COMPREPLY+=("$line")
-        done < <(compgen -d -- "$cur")
+        while IFS= read -r line; do COMPREPLY+=("$line"); done < <(compgen -d -- "$cur")
         return
       fi
       COMPREPLY=( $(compgen -W "--to --dry-run -y --yes -h --help" -- "$cur") )
@@ -125,9 +157,7 @@ _boss_completion() {
       COMPREPLY=( $(compgen -W "-s --status -h --help" -- "$cur") )
       ;;
     bun|uv|python|node|npm)
-      # 无候选时使用 Bash 默认补全，仍可方便地补全脚本路径。
       ;;
-
   esac
 }
 

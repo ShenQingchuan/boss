@@ -31,15 +31,17 @@ Agent 不是人脑，它没有长期肉身记忆；但它也不是垃圾桶，�
     ├── specs/                 # 稳定规约（产品行为、业务逻辑、架构契约）
     ├── rules/                 # 规则约束（编码规范、安全红线、行为禁忌）
     ├── engineering/           # 工程实施（技术方案、步骤、迁移与验证）
-    └── kanban/                # 产品交付（可独立验收的产品成果；外部追踪模式不建）
+    ├── artifacts/             # 项目级交互式 Artifact（page/design/whiteboard/docs/slides）
+    └── kanban/                # 产品交付纯数据看板（board.json + cards/*.md + history.md；外部追踪模式不建）
 ```
 
-四个维度的职责不得混用：
+四个维度的职责不得混用，外加双层 Artifact 资产：
 
-- **Specs 定义正确性**：记录长期有效的产品与系统规约；
+- **Specs 定义正确性**：记录长期有效的产品与系统规约（含 `README.md` YAML frontmatter 与 Spec 级 `artifacts/<slug>/`）；
 - **Rules 限定边界**：记录必须持续遵守的约束；
 - **Engineering 管理工程实施**：记录技术工作的过程，不管理产品排期；
-- **Kanban 管理产品交付**：只接收关联产品 spec、可独立验收的产品成果；交付状态在外部系统维护时改用「外部追踪」模式。
+- **Kanban 管理产品交付**：只接收关联产品 spec、可独立验收的产品成果（纯数据格式，由 Boss Web 统一渲染）；交付状态在外部系统维护时改用「外部追踪」模式；
+- **Artifacts（双层存储）**：跨 Spec 的项目级交互式产物放在 `.agents/artifacts/<slug>/`，归属某 Spec 的产物放在 `.agents/specs/<spec-name>/artifacts/<slug>/`，统一通过 `boss artifacts --project-dir .` 在 Boss Web 中打开与评论。
 
 **Docs 提供补充信息**：存放背景说明、参考文档、外部资料与素材索引，按需查阅；不重复 Specs 和 Rules，也不记录工程实施过程或产品交付状态。
 
@@ -59,14 +61,15 @@ Agent 不是人脑，它没有长期肉身记忆；但它也不是垃圾桶，�
 ### 第二步：建立基础目录骨架
 在项目根目录下确保存在以下目录与文件骨架：
 1. 根目录创建 `AGENTS.md`（如果尚未存在）。
-2. 创建 `.agents/` 目录，并在其下建立五个子目录：
+2. 创建 `.agents/` 目录，并在其下建立六个子目录：
    - `.agents/skills/`
    - `.agents/docs/`
    - `.agents/specs/`
    - `.agents/rules/`
    - `.agents/engineering/`
+   - `.agents/artifacts/`
 3. 按交付追踪模式处理产品交付：
-   - **本地 Kanban（默认）**：需要产品交付看板时，调用 `/manage-project-kanban` 初始化 `.agents/kanban/`，不要手工创建缺少应用的看板空目录。多个 worktree 并行开发时，可启用其中的并行模式。
+   - **本地 Kanban（默认）**：运行 `boss kanban --project-dir . --init-only`（或调用 `/manage-project-kanban`）初始化 `.agents/kanban/` 纯数据骨架（`board.json`、`cards/`、`history.md`），无需复制 HTML/JS/CSS 文件。多个 worktree 并行开发时，可启用其中的并行模式。
    - **外部追踪**：不创建 `.agents/kanban/`，见下文。
 
 #### 外部追踪模式
@@ -74,7 +77,7 @@ Agent 不是人脑，它没有长期肉身记忆；但它也不是垃圾桶，�
 交付状态以外部系统为准，仓库里不再复制一份：
 
 - **AGENTS.md 声明**：上下文指引中把产品交付一行写成指向外部系统，例如 `- 产品成果交付状态：GitHub Project「Roadmap」（https://github.com/orgs/acme/projects/3），本仓库不建 Kanban`。
-- **Spec 链接 issue**：每个产品 spec 的 README 开头写一行 `- 交付追踪：<issue 链接>`，多个 issue 逐个列出。只写链接，不抄录状态、负责人或排期。
+- **Spec 链接 issue**：每个产品 spec 的 README frontmatter 中填写 `tracking: [<issue 链接>]`。只写链接，不抄录状态、负责人或排期。
 - **Engineering 关联 issue**：工程单元的「关联产品卡片」改填 issue 编号或链接。
 - **不在本地建卡**：`/manage-project-kanban`、`/create-issue-ticket` 不再使用。需要新建 issue 时，把标题和正文草稿交给用户；用户明确同意后才能通过 `gh` 等工具代为创建。
 
@@ -87,10 +90,12 @@ Agent 不是人脑，它没有长期肉身记忆；但它也不是垃圾桶，�
 基础环境搭建完毕后，当需要进一步为该项目沉淀具体内容时，引导调用专门的工具技能：
 - **需要将讨论好的业务方案或需求落盘到 `.agents/specs/`？**
   👉 调用技能：`/create-spec`
+- **需要创建交互式原型、线框图、白板流程图、标注文档或演示文稿？**
+  👉 调用技能：`/boss-artifacts`（并用 `boss artifacts --project-dir .` 在 Boss Web 打开）
 - **需要记录重构、升级、迁移或其他技术实施过程？**
   👉 调用技能：`/manage-engineering`
 - **需要管理可独立验收的产品成果交付？**
-  👉 调用技能：`/manage-project-kanban`（外部追踪模式下直接在外部系统操作）
+  👉 调用技能：`/manage-project-kanban`（并用 `boss kanban --project-dir .` 在 Boss Web 打开；外部追踪模式下直接在外部系统操作）
 - **需要将项目专属套路固化到 `.agents/skills/`？**
   👉 调用技能：`/create-skill`
 - **需要制定项目硬性规范或红线到 `.agents/rules/`？**

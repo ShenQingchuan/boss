@@ -1,11 +1,11 @@
 ---
 name: create-issue-ticket
-description: 快速记录关联产品 spec 的功能、需求或用户可感知缺陷卡片。内部重构、性能优化、依赖升级、技术待办不建卡，转交 manage-engineering。
+description: 快速记录关联产品 spec 的功能、需求或用户可感知缺陷卡片（写入 .agents/kanban/cards/<id>.md）。内部重构、性能优化、依赖升级、技术待办不建卡，转交 manage-engineering。
 ---
 
 # create-issue-ticket 技能指南
 
-本技能用于把用户随口提到的**产品需求、功能想法或用户可感知缺陷**快速记录到产品交付看板。它不是通用任务收集器。
+本技能用于把用户随口提到的**产品需求、功能想法或用户可感知缺陷**快速记录到 `.agents/kanban/cards/<id>.md` 产品交付卡片中。它不是通用任务收集器。
 
 ---
 
@@ -29,49 +29,55 @@ description: 快速记录关联产品 spec 的功能、需求或用户可感知�
 
 ### 3. 检查交付追踪模式
 
-如果 `AGENTS.md` 写明交付状态在 GitHub Project、Jira 等外部系统维护，就不要建本地卡片：整理 issue 标题和正文草稿交给用户，用户明确同意后才代为创建；创建后在 spec 的「交付追踪」一行补上链接。
+如果 `AGENTS.md` 写明交付状态在 GitHub Project、Jira 等外部系统维护，不要建本地卡片：整理 issue 标题和正文草稿交给用户，用户明确同意后才代为创建；创建后在 spec frontmatter 的 `tracking` 数组中补上链接。
 
 ---
 
 ## 二、标准操作步骤
 
-### 第一步：检查看板
+### 第一步：检查看板数据目录
 
-检查 `.agents/kanban/kanban.html`（或旧项目的根目录 `kanban.html`）：
+检查 `.agents/kanban/board.json` 与 `.agents/kanban/cards/`：
 
-- 如果还没有看板，说明可先运行 `boss kanban` 或调用 `/manage-project-kanban` 初始化；
-- 如果用户要求先建看板再记录，初始化后继续；
-- 不要在项目里新建 `TODO.md`、`issues/xxx.md` 等零碎待办文件。
+- 如果尚未初始化，先运行 `boss kanban --project-dir . --init-only`（或调用 `/manage-project-kanban`）初始化纯数据骨架；
+- 不要在项目里新建 `TODO.md`、`issues/xxx.md` 等零碎待办文件，也不要复制任何 HTML/JS/CSS 文件。
 
 ### 第二步：自动取唯一编号
 
-读取已有卡片编号，按产品成果类型递增：
+扫描 `.agents/kanban/cards/` 与 `.agents/kanban/history.md` 中已有编号，按类型递增：
 
-- 用户可感知问题或缺陷：`fix001`、`fix002`；
-- 新功能或产品想法：`feat001`、`feat002`。
+- 新功能或产品需求：`feat-001`、`feat-002`（匹配 `^feat-\d{3,}$`）；
+- 用户可感知问题或缺陷：`fix-001`、`fix-002`（匹配 `^fix-\d{3,}$`）。
 
 不要使用 `refactor`、`perf`、`chore` 或通用 `task` 前缀；这些类型不应进入产品看板。
 
 ### 第三步：提炼标题与优先级
 
 - 用 15 字以内的大白话描述可验收的产品结果；
-- 用户明确表示紧急或重要时，添加 `priority: "High"`；
-- 默认放入 `backlog[待处理]`；明确要求立即排期时放入 `todo[待开发]`。
+- `priority` 使用小写：`high` / `medium`（默认）/ `low`；
+- 默认 `lane: backlog`；用户明确要求立即排期时设为 `lane: todo`。
 
-### 第四步：写入卡片
+### 第四步：写入 `.agents/kanban/cards/<id>.md`
 
-写入时必须携带已经核实的产品 `spec` 路径：
+```markdown
+---
+id: fix-004
+title: 登录页手机号校验报错缺失
+lane: backlog
+spec: .agents/specs/login-validation/README.md
+priority: high
+created: 2026-12-29
+updated: 2026-12-29
+---
 
-```text
-backlog[待处理]
-  fix004[登录页手机号校验报错缺失]@{ spec: ".agents/specs/login-validation/README.md", priority: "High" }
+可选的一两句产品背景或待确认事项（不复制 Spec，不写技术实施步骤）。
 ```
 
-看板会拒绝缺少有效 `spec` 属性的卡片，不要绕过校验。
+Boss Web 会实时监听文件变更并自动校验 `spec` 是否存在；缺少有效 `spec` 的卡片会被拦截或标记错误。
 
 ### 第五步：一句话汇报
 
-> “已记到产品看板待处理栏：`fix004[登录页手机号校验报错缺失]`。”
+> “已记到产品看板待处理栏：`.agents/kanban/cards/fix-004.md`（登录页手机号校验报错缺失）。”
 
 如果分流到了工程实施，则改为说明 engineering 单元路径，不要声称已经建卡。
 
@@ -79,8 +85,8 @@ backlog[待处理]
 
 ## 三、常见触发与分流
 
-- “记个 bug：手机端点开菜单会闪退” → 核实产品 spec 后建卡；
-- “/create-issue-ticket 夜间模式下边框看不清” → 核实产品 spec 后建卡；
-- “有个新想法，后面做个一键导出表格功能” → 先建产品 spec，再建卡；
+- “记个 bug：手机端点开菜单会闪退” → 核实产品 spec 后创建 `fix-XXX.md`；
+- “/create-issue-ticket 夜间模式下边框看不清” → 核实产品 spec 后创建 `fix-XXX.md`；
+- “有个新想法，后面做个一键导出表格功能” → 先建产品 spec，再创建 `feat-XXX.md`；
 - “把这个接口的重试次数改成 3 次” → 内部技术调整，进入 engineering；
 - “顺手把认证模块重构掉” → 进入 engineering，不建 Kanban 卡片。

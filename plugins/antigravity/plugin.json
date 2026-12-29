@@ -1,0 +1,32 @@
+{
+  "name": "boss",
+  "displayName": "Boss",
+  "version": "1.0.0",
+  "description": "Boss Web local workspace & 5-type artifacts (page, design, whiteboard, docs, slides) with live comments routed back to Antigravity. Coexists cleanly with boss install-hooks.",
+  "logo": "logo.png",
+  "author": {
+    "name": "ShenQingchuan",
+    "url": "https://github.com/ShenQingchuan/skills"
+  },
+  "homepage": "https://github.com/ShenQingchuan/skills",
+  "repository": "https://github.com/ShenQingchuan/skills",
+  "license": "MIT",
+  "keywords": [
+    "boss",
+    "artifacts",
+    "page",
+    "design",
+    "whiteboard",
+    "docs",
+    "slides",
+    "kanban",
+    "specs"
+  ],
+  "suggestedPrompts": [
+    "boss-artifacts page build an interactive prototype for this spec",
+    "boss-artifacts design create three landing page artboard options",
+    "boss-artifacts whiteboard map this repository's architecture",
+    "boss-artifacts docs draft an annotated design document",
+    "boss-artifacts slides create a 6-slide overview deck"
+  ]
+}

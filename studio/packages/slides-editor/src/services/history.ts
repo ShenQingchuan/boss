@@ -1,0 +1,37 @@
+import { uiText } from '../i18n/locale.ts';
+import { createHistory } from '@openartifactsai/editor-kit';
+import { useCapability } from '@openartifactsai/runtime';
+import { DECK_PATH, DECK_STYLESHEET_PATH, parseDeckIndex, resolveOrder, slideIdFromPath } from '@openartifactsai/slides-core';
+import { isDirty, useDeck } from '../state/deck.ts';
+import { sheetWithDesignColors } from './design-colors.ts';
+import { flush } from './sync.ts';
+import { toast } from '@openartifactsai/ui';
+
+/** Keep the historical index and stylesheet together. Slide files are read as the viewer selects them. */
+export const slideHistory = createHistory({
+  noun: 'presentation',
+  notify: message => toast.add(message),
+  async loadPreview(history, version) {
+    const files = await history.files(version);
+    const parsed = parseDeckIndex(await history.read(version, DECK_PATH));
+    if (parsed.error) throw new Error(parsed.error);
+    const index = parsed.index;
+    const order = resolveOrder(index.order, Object.keys(files).flatMap(path => slideIdFromPath(path) ?? []));
+    const css = files[DECK_STYLESHEET_PATH]
+      ? await sheetWithDesignColors(await history.read(version, DECK_STYLESHEET_PATH), index, (path) => history.read(version, path))
+      : undefined;
+    return { version, index, order, css, files };
+  },
+});
+
+export async function startHistory(): Promise<void> {
+  const history = await useCapability('history');
+  slideHistory.start(history && {
+    ...history,
+    async restore(version, paths) {
+      await flush();
+      if (isDirty(useDeck.getState())) throw new Error(uiText('Save your pending slide edits before restoring this version.'));
+      return history.restore(version, paths);
+    },
+  });
+}

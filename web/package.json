@@ -1,0 +1,53 @@
+{
+  "name": "boss-web",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Boss Web local daemon, Workspace UI (Specs / Artifacts / Kanban), MCP server & Antigravity hook bridge.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test server/tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.36",
+    "@astryxdesign/richtext": "^0.7.36",
+    "@astryxdesign/theme-neutral": "^0.7.36",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@lexical/code": "^0.52.0",
+    "@lexical/extension": "^0.52.0",
+    "@lexical/html": "^0.52.0",
+    "@lexical/link": "^0.52.0",
+    "@lexical/list": "^0.52.0",
+    "@lexical/markdown": "^0.52.0",
+    "@lexical/react": "^0.52.0",
+    "@lexical/rich-text": "^0.52.0",
+    "@lexical/selection": "^0.52.0",
+    "@lexical/table": "^0.52.0",
+    "@lexical/utils": "^0.52.0",
+    "@stylexjs/stylex": "^0.19.2",
+    "clsx": "2.1.1",
+    "kubai-icons-react": "0.36.0",
+    "lexical": "^0.52.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "yaml": "2.8.1",
+    "zustand": "5.0.10"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.36",
+    "@tailwindcss/vite": "4.3.3",
+    "@types/node": "24.19.1",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.2.0",
+    "esbuild": "0.25.12",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

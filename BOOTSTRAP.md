@@ -4,5 +4,6 @@
 
 1. **找技能**：按 `~/.boss/boss/SKILL.md`（已投影至 `~/.agents/skills/boss/SKILL.md`）的流程走（先搜索 → 选最匹配的 1 个，确需配合时最多再加 1 个辅助技能 → 只读选中的 `SKILL.md`）。如果你的环境已经自动加载了 boss，直接照它做，不用再读。
 2. **运行时**：技能需要 Bun / uv / Python / Node.js / npm 时，用 `boss bun`、`boss uv`、`boss python`、`boss node`、`boss npm`；不要自己拼 `.runtime` 路径，也不要换成系统自带的工具。提示缺失时先跑 `boss setup-runtime`。若 `boss` 不在 PATH，改用 `~/.local/bin/boss`。
-3. **禁止**：一次读完 `registry/` 下所有 `SKILL.md`；手动修改 `registry/.synced/`。
-4. 要修改 boss 仓库本身时，再读 `~/.boss/README.md`。
+3. **Boss Web 工作区**：用 `boss artifacts --project-dir .` 打开项目 Artifacts（5 类：`page`/`design`/`whiteboard`/`docs`/`slides`），用 `boss kanban --project-dir .` 打开纯数据看板（`.agents/kanban/`）；`boss service status` 查看后台同步与 Web 服务，`boss install-plugin` 安装/检查 Antigravity 插件。
+4. **禁止**：一次读完 `registry/` 下所有 `SKILL.md`；手动修改 `registry/.synced/`；在项目 `.agents/kanban/` 复制旧版 HTML/JS/CSS 文件。
+5. 要修改 boss 仓库本身时，再读 `~/.boss/README.md`。

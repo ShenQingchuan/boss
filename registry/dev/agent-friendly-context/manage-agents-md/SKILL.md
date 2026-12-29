@@ -33,7 +33,8 @@ description: 创建、更新、审查与精简项目根目录的 AGENTS.md 文�
    - 背景说明与参考资料 👉 查阅 `.agents/docs/`
    - 代码风格与规矩 👉 查阅 `.agents/rules/`
    - 工程实施过程 👉 查阅 `.agents/engineering/`
-   - 产品成果交付状态 👉 查阅 `.agents/kanban/`；Kanban 并行模式写明进行中上限；外部追踪的项目改为指向 GitHub Project、Jira 等外部系统
+   - 交互式原型与可视资产 👉 查阅 `.agents/artifacts/`（及各 Spec 下的 `artifacts/`，可用 `boss artifacts --project-dir .` 打开）
+   - 产品成果交付状态 👉 查阅 `.agents/kanban/`（可用 `boss kanban --project-dir .` 在 Boss Web 打开）；Kanban 并行模式写明进行中上限；外部追踪的项目改为指向 GitHub Project、Jira 等外部系统
    - 专属技能与工作流 👉 查阅 `.agents/skills/`
    - 内部工程工作不得创建 Kanban 卡片；产品需求下的技术子任务也只进入 engineering
 4. **制定 2~3 条绝对物理红线**：只列破坏性高压电线（如禁止强推分支、禁止未确认删除数据），不把日常规范当死线，为后续排查留出“逃逸窗口”。
@@ -84,6 +85,7 @@ description: 创建、更新、审查与精简项目根目录的 AGENTS.md 文�
 - 背景说明与参考资料：查阅 \`.agents/docs/\`
 - 项目规则与约束：查阅 \`.agents/rules/\`
 - 工程实施过程：查阅 \`.agents/engineering/\`
+- 交互式原型与可视资产：查阅 \`.agents/artifacts/\` 与 \`.agents/specs/<spec>/artifacts/\`
 - 产品成果交付状态：查阅 \`.agents/kanban/\`
 - 项目专属操作技能：查阅 \`.agents/skills/\`
 - 内部工程工作不得创建 Kanban 卡片；产品需求下的技术子任务也只进入 engineering

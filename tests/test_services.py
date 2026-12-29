@@ -18,6 +18,7 @@ BIN_DIR = REPO_ROOT / "bin"
 if str(BIN_DIR) not in sys.path:
     sys.path.insert(0, str(BIN_DIR))
 
+import boss_code_service
 import boss_services
 from boss_service_state import ServiceRegistry
 
@@ -42,17 +43,17 @@ class ServiceRegistryTests(unittest.TestCase):
             first_project = root / "first"
             second_project = root / "second"
             registry = ServiceRegistry(state_dir)
-            registry.put("kanban", first_project, 5173, 101)
-            registry.put("kanban", second_project, 5174, 102)
+            registry.put("code", first_project, 6063, 101)
+            registry.put("code", second_project, 6064, 102)
 
             reloaded = ServiceRegistry(state_dir)
-            self.assertEqual(reloaded.get("kanban", first_project)["port"], 5173)
-            self.assertEqual(reloaded.get("kanban", second_project)["port"], 5174)
-            self.assertIsNone(reloaded.get("code", first_project))
-
-            reloaded.remove("kanban", first_project)
+            self.assertEqual(reloaded.get("code", first_project)["port"], 6063)
+            self.assertEqual(reloaded.get("code", second_project)["port"], 6064)
             self.assertIsNone(reloaded.get("kanban", first_project))
-            self.assertEqual(reloaded.get("kanban", second_project)["port"], 5174)
+
+            reloaded.remove("code", first_project)
+            self.assertIsNone(reloaded.get("code", first_project))
+            self.assertEqual(reloaded.get("code", second_project)["port"], 6064)
 
     def test_invalid_json_is_treated_as_empty_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -60,146 +61,127 @@ class ServiceRegistryTests(unittest.TestCase):
             state_dir.mkdir()
             (state_dir / "services.json").write_text("not json", encoding="utf-8")
             registry = ServiceRegistry(state_dir)
-            self.assertIsNone(registry.get("kanban", Path(tmp)))
+            self.assertIsNone(registry.get("code", Path(tmp)))
+
+    def test_state_file_is_human_readable_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / ".local"
+            registry = ServiceRegistry(state_dir)
+            registry.put("code", Path(tmp) / "proj", 6063, 123)
+            data = json.loads((state_dir / "services.json").read_text(encoding="utf-8"))
+            self.assertEqual(data["version"], 1)
+            self.assertEqual(len(data["services"]), 1)
 
 
-class ServiceCommandTests(unittest.TestCase):
+class CodeServiceCommandTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary_directory.name)
         self.project = self.root / "project"
-        self.kanban_dir = self.project / ".agents" / "kanban"
-        self.kanban_dir.mkdir(parents=True)
-        (self.kanban_dir / "kanban.html").write_text("kanban", encoding="utf-8")
+        self.project.mkdir(parents=True)
         self.state_dir = self.root / ".local"
 
     def tearDown(self) -> None:
         self.temporary_directory.cleanup()
 
-    def test_kanban_reuses_the_record_for_the_same_project(self) -> None:
+    def test_code_reuses_record_for_same_project(self) -> None:
         process = FakeProcess()
         with (
-            patch.object(boss_services, "SERVICE_STATE_DIR", self.state_dir),
-            patch.object(boss_services, "get_bun_executable", return_value="bun"),
-            patch.object(boss_services, "create_detached_process", return_value=process) as launch,
-            patch.object(boss_services, "wait_for_service", return_value=True),
-            patch.object(boss_services, "is_port_in_use", return_value=False),
-            patch.object(boss_services, "is_process_alive", return_value=True),
-            patch.object(boss_services, "is_http_ready", return_value=True),
+            patch.object(boss_code_service, "SERVICE_STATE_DIR", self.state_dir),
+            patch.object(boss_code_service, "get_bun_executable", return_value="bun"),
+            patch.object(boss_code_service, "create_detached_process", return_value=process) as launch,
+            patch.object(boss_code_service, "find_running_code_server", return_value=None),
+            patch.object(boss_code_service, "wait_for_service", return_value=True),
+            patch.object(boss_code_service, "is_port_in_use", return_value=False),
+            patch.object(boss_code_service, "is_process_alive", return_value=True),
+            patch.object(boss_code_service, "is_http_ready", return_value=True),
+            patch.object(boss_code_service.webbrowser, "open"),
+            contextlib.redirect_stdout(io.StringIO()),
         ):
-            first_output = io.StringIO()
-            second_output = io.StringIO()
-            with contextlib.redirect_stdout(first_output):
-                self.assertEqual(boss_services.cmd_kanban([str(self.project)]), 0)
-            with contextlib.redirect_stdout(second_output):
-                self.assertEqual(boss_services.cmd_kanban([str(self.project)]), 0)
+            self.assertEqual(boss_code_service.cmd_code([str(self.project)]), 0)
+            self.assertEqual(boss_code_service.cmd_code([str(self.project)]), 0)
 
         launch.assert_called_once()
-        self.assertIn("后台启动", first_output.getvalue())
-        self.assertIn("直接复用", second_output.getvalue())
-        record = ServiceRegistry(self.state_dir).get("kanban", self.project)
-        self.assertEqual(record["port"], 5173)
+        record = ServiceRegistry(self.state_dir).get("code", self.project)
+        self.assertEqual(record["port"], 6063)
         self.assertEqual(record["pid"], process.pid)
 
-    def test_different_projects_have_independent_records(self) -> None:
-        other_project = self.root / "other"
-        other_kanban = other_project / ".agents" / "kanban"
-        other_kanban.mkdir(parents=True)
-        (other_kanban / "kanban.html").write_text("kanban", encoding="utf-8")
-        with (
-            patch.object(boss_services, "SERVICE_STATE_DIR", self.state_dir),
-            patch.object(boss_services, "get_bun_executable", return_value="bun"),
-            patch.object(boss_services, "create_detached_process", side_effect=[FakeProcess(1), FakeProcess(2)]) as launch,
-            patch.object(boss_services, "wait_for_service", return_value=True),
-            patch.object(boss_services, "is_port_in_use", return_value=False),
-            contextlib.redirect_stdout(io.StringIO()),
-        ):
-            boss_services.cmd_kanban([str(self.project)])
-            boss_services.cmd_kanban([str(other_project)])
-        self.assertEqual(launch.call_count, 2)
-
     def test_dead_record_is_replaced_instead_of_reused(self) -> None:
-        ServiceRegistry(self.state_dir).put("kanban", self.project, 5173, 999)
+        ServiceRegistry(self.state_dir).put("code", self.project, 6063, 999)
         with (
-            patch.object(boss_services, "SERVICE_STATE_DIR", self.state_dir),
-            patch.object(boss_services, "get_bun_executable", return_value="bun"),
-            patch.object(boss_services, "create_detached_process", return_value=FakeProcess(1000)) as launch,
-            patch.object(boss_services, "wait_for_service", return_value=True),
-            patch.object(boss_services, "is_port_in_use", return_value=False),
-            patch.object(boss_services, "is_process_alive", return_value=False),
+            patch.object(boss_code_service, "SERVICE_STATE_DIR", self.state_dir),
+            patch.object(boss_code_service, "get_bun_executable", return_value="bun"),
+            patch.object(boss_code_service, "create_detached_process", return_value=FakeProcess(1000)) as launch,
+            patch.object(boss_code_service, "find_running_code_server", return_value=None),
+            patch.object(boss_code_service, "wait_for_service", return_value=True),
+            patch.object(boss_code_service, "is_port_in_use", return_value=False),
+            patch.object(boss_code_service, "is_process_alive", return_value=False),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(boss_services.cmd_kanban([str(self.project)]), 0)
+            self.assertEqual(boss_code_service.cmd_code([str(self.project)]), 0)
         launch.assert_called_once()
-        self.assertEqual(ServiceRegistry(self.state_dir).get("kanban", self.project)["pid"], 1000)
+        self.assertEqual(ServiceRegistry(self.state_dir).get("code", self.project)["pid"], 1000)
 
-    def test_stop_uses_the_projects_actual_recorded_port(self) -> None:
-        ServiceRegistry(self.state_dir).put("kanban", self.project, 5199, 123)
+    def test_stop_uses_recorded_port_and_noop_without_record(self) -> None:
         with (
-            patch.object(boss_services, "SERVICE_STATE_DIR", self.state_dir),
-            patch.object(boss_services, "is_process_alive", return_value=True),
-            patch.object(boss_services, "is_http_ready", return_value=True),
-            patch.object(boss_services, "stop_server_by_port", return_value=True) as stop,
+            patch.object(boss_code_service, "SERVICE_STATE_DIR", self.state_dir),
+            patch.object(boss_code_service, "find_running_code_server", return_value=None),
+            patch.object(boss_code_service, "stop_server_by_port") as stop,
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(boss_services.cmd_kanban(["stop", str(self.project)]), 0)
-        stop.assert_called_once_with(5199)
-        self.assertIsNone(ServiceRegistry(self.state_dir).get("kanban", self.project))
-
-    def test_stop_without_record_does_not_kill_the_default_port(self) -> None:
-        with (
-            patch.object(boss_services, "SERVICE_STATE_DIR", self.state_dir),
-            patch.object(boss_services, "stop_server_by_port") as stop,
-            contextlib.redirect_stdout(io.StringIO()),
-        ):
-            self.assertEqual(boss_services.cmd_kanban(["stop", str(self.project)]), 0)
+            self.assertEqual(boss_code_service.cmd_code(["stop", str(self.project)]), 0)
         stop.assert_not_called()
 
+        ServiceRegistry(self.state_dir).put("code", self.project, 6099, 123)
+        with (
+            patch.object(boss_code_service, "SERVICE_STATE_DIR", self.state_dir),
+            patch.object(boss_code_service, "is_process_alive", return_value=True),
+            patch.object(boss_code_service, "is_http_ready", return_value=True),
+            patch.object(boss_code_service, "stop_server_by_port", return_value=True) as stop,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(boss_code_service.cmd_code(["stop", str(self.project)]), 0)
+        stop.assert_called_once_with(6099)
+        self.assertIsNone(ServiceRegistry(self.state_dir).get("code", self.project))
+
     def test_detached_process_never_inherits_terminal_input(self) -> None:
-        with patch.object(boss_services.subprocess, "Popen", return_value=FakeProcess()) as popen:
-            boss_services.create_detached_process(["bun", "x", "vite"])
+        with patch("service_web_runner.subprocess.Popen", return_value=FakeProcess()) as popen:
+            boss_services.create_detached_process(["node", "server.mjs"])
         self.assertIs(popen.call_args.kwargs["stdin"], subprocess.DEVNULL)
         self.assertIs(popen.call_args.kwargs["stdout"], subprocess.DEVNULL)
         self.assertIs(popen.call_args.kwargs["stderr"], subprocess.DEVNULL)
 
-    def test_code_daemon_also_disconnects_child_terminal_input(self) -> None:
+    def test_code_daemon_disconnects_child_terminal_input(self) -> None:
         with (
-            patch.object(boss_services, "SERVICE_STATE_DIR", self.state_dir),
-            patch.object(boss_services, "get_bun_executable", return_value="bun"),
-            patch.object(boss_services, "create_detached_process", return_value=FakeProcess()) as launch,
-            patch.object(boss_services, "find_running_code_server", return_value=None),
-            patch.object(boss_services, "wait_for_service", return_value=True),
-            patch.object(boss_services, "is_port_in_use", return_value=False),
+            patch.object(boss_code_service, "SERVICE_STATE_DIR", self.state_dir),
+            patch.object(boss_code_service, "get_bun_executable", return_value="bun"),
+            patch.object(boss_code_service, "create_detached_process", return_value=FakeProcess()) as launch,
+            patch.object(boss_code_service, "find_running_code_server", return_value=None),
+            patch.object(boss_code_service, "wait_for_service", return_value=True),
+            patch.object(boss_code_service, "is_port_in_use", return_value=False),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(boss_services.cmd_code([str(self.project)]), 0)
+            self.assertEqual(boss_code_service.cmd_code([str(self.project)]), 0)
         daemon_script = launch.call_args.args[0][2]
         self.assertIn("stdin=subprocess.DEVNULL", daemon_script)
 
-    def test_help_prints_usage_without_side_effects(self) -> None:
-        for command, handler in (("kanban", boss_services.cmd_kanban), ("code", boss_services.cmd_code)):
-            for flag in ("--help", "-h"):
-                output = io.StringIO()
-                with (
-                    patch.object(boss_services, "ensure_kanban_installed") as install,
-                    patch.object(boss_services, "create_detached_process") as launch,
-                    contextlib.redirect_stdout(output),
-                ):
-                    self.assertEqual(handler([str(self.project), flag]), 0)
-                install.assert_not_called()
-                launch.assert_not_called()
-                self.assertIn(f"boss {command}", output.getvalue())
+    def test_help_and_unknown_option_and_facade_clean(self) -> None:
+        output = io.StringIO()
+        with (
+            patch.object(boss_code_service, "create_detached_process") as launch,
+            contextlib.redirect_stdout(output),
+        ):
+            self.assertEqual(boss_services.cmd_code(["--help"]), 0)
+        launch.assert_not_called()
+        self.assertIn("boss code", output.getvalue())
 
-    def test_unknown_service_option_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "未知选项"):
-            boss_services.parse_service_args(["--bogus"], 5173)
+            boss_services.parse_service_args(["--bogus"], 6063)
 
-    def test_state_file_is_human_readable_json(self) -> None:
-        registry = ServiceRegistry(self.state_dir)
-        registry.put("kanban", self.project, 5173, 123)
-        data = json.loads((self.state_dir / "services.json").read_text(encoding="utf-8"))
-        self.assertEqual(data["version"], 1)
-        self.assertEqual(len(data["services"]), 1)
+        self.assertFalse(hasattr(boss_services, "ensure_kanban_vite"))
+        self.assertFalse(hasattr(boss_services, "write_kanban_vite_config"))
+        self.assertTrue(callable(boss_services.cmd_artifacts))
+        self.assertTrue(callable(boss_services.cmd_kanban))
 
 
 if __name__ == "__main__":

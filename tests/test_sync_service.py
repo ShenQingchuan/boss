@@ -23,6 +23,7 @@ if str(BIN_DIR) not in sys.path:
     sys.path.insert(0, str(BIN_DIR))
 
 import boss_sync_service as svc  # noqa: E402
+import service_sync_backends as sync_be  # noqa: E402
 import sync_skills  # noqa: E402
 
 
@@ -152,8 +153,8 @@ class MacOSLaunchdBackendTests(unittest.TestCase):
                 return _completed(0, stdout="state = waiting")
 
             with (
-                patch.object(svc.shutil, "which", return_value="/bin/launchctl"),
-                patch.object(svc, "_run_cmd", side_effect=fake_run),
+                patch.object(sync_be.shutil, "which", return_value="/bin/launchctl"),
+                patch.object(sync_be, "_run_cmd", side_effect=fake_run),
             ):
                 backend.start(svc.parse_daily_time("09:00"))
                 self.assertTrue(backend.plist_path.is_file())
@@ -239,8 +240,8 @@ class LinuxSystemdBackendTests(unittest.TestCase):
                 return _completed(0)
 
             with (
-                patch.object(svc.shutil, "which", return_value="/usr/bin/systemctl"),
-                patch.object(svc, "_run_cmd", side_effect=fake_run),
+                patch.object(sync_be.shutil, "which", return_value="/usr/bin/systemctl"),
+                patch.object(sync_be, "_run_cmd", side_effect=fake_run),
             ):
                 backend.start(svc.parse_daily_time("09:00"))
                 self.assertTrue(backend.service_path.is_file())
@@ -290,8 +291,8 @@ class LinuxSystemdBackendTests(unittest.TestCase):
 
             no_bus = _completed(1, stderr="Failed to connect to bus: No medium found\n")
             with (
-                patch.object(svc.shutil, "which", return_value="/usr/bin/systemctl"),
-                patch.object(svc, "_run_cmd", return_value=no_bus),
+                patch.object(sync_be.shutil, "which", return_value="/usr/bin/systemctl"),
+                patch.object(sync_be, "_run_cmd", return_value=no_bus),
             ):
                 with self.assertRaises(svc.ServiceBackendError) as ctx:
                     backend.start(svc.parse_daily_time("09:00"))
@@ -309,7 +310,7 @@ class LinuxSystemdBackendTests(unittest.TestCase):
                 self.assertIn("systemd --user 会话", st.backend_error or "")
 
             # systemctl 命令缺失时也给出友好报错
-            with patch.object(svc.shutil, "which", return_value=None):
+            with patch.object(sync_be.shutil, "which", return_value=None):
                 st_missing = backend.status()
                 self.assertFalse(st_missing.backend_available)
                 self.assertIn("未安装 systemctl", st_missing.backend_error or "")
@@ -324,12 +325,12 @@ class WindowsTaskSchedulerBackendTests(unittest.TestCase):
             py_exe.write_text("", encoding="utf-8")
 
             # 无 pythonw.exe 时回退 python.exe
-            self.assertEqual(svc.resolve_windows_python(str(py_exe)), str(py_exe.resolve()))
+            self.assertEqual(svc.resolve_windows_python(str(py_exe)), os.path.abspath(str(py_exe)))
 
             # 存在同目录 pythonw.exe 时优先选用 pythonw.exe
             pyw_exe = py_dir / "pythonw.exe"
             pyw_exe.write_text("", encoding="utf-8")
-            self.assertEqual(svc.resolve_windows_python(str(py_exe)), str(pyw_exe.resolve()))
+            self.assertEqual(svc.resolve_windows_python(str(py_exe)), os.path.abspath(str(pyw_exe)))
 
     def test_generates_utf16_task_xml_with_catchup_and_battery_settings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -367,7 +368,7 @@ class WindowsTaskSchedulerBackendTests(unittest.TestCase):
                 tree.findtext(".//t:CalendarTrigger/t:ScheduleByDay/t:DaysInterval", namespaces=ns),
                 "1",
             )
-            self.assertEqual(tree.findtext(".//t:Exec/t:Command", namespaces=ns), str(pyw_exe.resolve()))
+            self.assertEqual(tree.findtext(".//t:Exec/t:Command", namespaces=ns), os.path.abspath(str(pyw_exe)))
             self.assertEqual(
                 tree.findtext(".//t:Exec/t:Arguments", namespaces=ns),
                 f'"{(root / "bin" / "boss").resolve()}" service _run-job',
@@ -411,8 +412,8 @@ class WindowsTaskSchedulerBackendTests(unittest.TestCase):
                 return _completed(0)
 
             with (
-                patch.object(svc.shutil, "which", return_value="C:\\Windows\\System32\\schtasks.exe"),
-                patch.object(svc, "_run_cmd", side_effect=fake_run),
+                patch.object(sync_be.shutil, "which", return_value="C:\\Windows\\System32\\schtasks.exe"),
+                patch.object(sync_be, "_run_cmd", side_effect=fake_run),
             ):
                 backend.start(svc.parse_daily_time("09:00"))
                 self.assertTrue(backend.task_xml_path.is_file())

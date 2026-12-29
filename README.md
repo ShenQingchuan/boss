@@ -10,7 +10,7 @@
 常驻上下文的只有一个技能路由器，其余技能用到才载入。
 内置跨平台 CLI 工具 `boss`，一行命令完成全套安装与技能同步。
 
-[为什么](#为什么需要它) · [工作原理](#工作原理) · [一键安装与快速开始](#一键安装与快速开始) · [CLI 使用指引](#cli-使用指引-boss) · [目录结构](#目录结构) · [上下文工程](#项目上下文工程-agent-friendly-context) · [日常使用](#日常使用) · [Agent 指引](#agent-使用指引) · [设计原则](#设计原则)
+[为什么](#为什么需要它) · [工作原理](#工作原理) · [一键安装与快速开始](#一键安装与快速开始) · [CLI 使用指引](#cli-使用指引-boss) · [目录结构](#目录结构) · [上下文工程](#项目上下文工程-agent-friendly-context) · [Boss Web 工作台](#boss-web-工作台与-artifacts-studio) · [日常使用](#日常使用) · [Agent 指引](#agent-使用指引) · [设计原则](#设计原则)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Agent Skills](https://img.shields.io/badge/Agent_Skills-1_routed-informational.svg)](https://agentskills.io/specification)
@@ -76,18 +76,8 @@ cd ~/.boss
 
 ### 2. 一键安装 `boss` CLI
 
-- **macOS / Linux**：
-  ```bash
-  sh install.sh
-  ```
-  *(脚本会自动配置 `~/.local/bin` 软包装器、写入 shell profile 并同步技能库，全程无需 sudo)*
-
-- **Windows**：
-  直接双击 `install.cmd`，或在命令行运行：
-  ```cmd
-  install.cmd
-  ```
-  *(自动以 Bypass 策略调用安装，免除 PowerShell 执行策略阻拦，自动注册用户 PATH 并同步技能库。没有 Python 时会通过 uv 自动安装独立的 Python 3.12，无需管理员权限)*
+- **macOS / Linux**：`sh install.sh` *(自动配置 `~/.local/bin`、shell profile 并同步技能库，无需 sudo)*
+- **Windows**：双击 `install.cmd` 或运行 `install.cmd` *(免管理员自动注册用户 PATH 并准备 Python 3.12)*
 
 ### 3. 验证就绪
 
@@ -117,7 +107,7 @@ sh install.sh --replace-skills
 
 已安装的环境可随时执行 `boss link-skills` 单独刷新投影（兼容旧命令 `boss link-claude-skills`）；若你的旧仓库还在 `~/.agents/skills`，执行 `boss migrate-home` 即可一键无痛迁至 `~/.boss` 并自动刷新全部路径。
 
-安装脚本还会自动为本机已安装的 Claude Code（`~/.claude/settings.json`）与 Antigravity（`~/.gemini/config/hooks.json`）注入 `SessionStart` 钩子，在会话开始前提供轻量路由引导并自动检测平铺技能泄露；后续也可随时执行 `boss install-hooks` 手动补装或更新。
+安装脚本还会自动为本机已安装的 Claude Code（`~/.claude/settings.json`）与 Antigravity（`~/.gemini/config/hooks.json`）注入 `SessionStart` 钩子，并尝试为 Antigravity 安装 Boss 插件（`~/.gemini/config/plugins/boss`，提供 MCP 服务与评论回传钩子，与 `hooks.json` 键名隔离、互不冲突且不泄露平铺技能）；后续可随时执行 `boss install-hooks` 或 `boss install-plugin` 手动补装。
 
 安装脚本会从 `config.example.json` 创建本机 `config.json`，并创建 `registry/.synced/` 与 `profiles/`。`config.json` 和私有 Profile 都被 Git 忽略，重复安装不会覆盖已有配置。
 
@@ -148,24 +138,24 @@ sh install.sh
 
 | 命令 | 职责说明 |
 | :--- | :--- |
-| `boss kanban [路径] [--port 5173]` | 启动当前项目的 `.agents/kanban/` 网页看板；同一目录重复调用直接复用原地址，不换端口、不新开进程 |
-| `boss kanban stop [路径] [--port 5173]` | 停止当前项目记录的看板；显式传 `--port` 时也可按端口停止 |
+| `boss artifacts [--project-dir 路径] [--spec 名] [--open slug] [--no-open] [--port 3055]` | 注册项目并在 Boss Web 中打开 Artifacts 工作区（支持 `page`/`design`/`whiteboard`/`docs`/`slides` 与双层存储）；`unregister` 可移除工作区记录 |
+| `boss kanban [--project-dir 路径] [--mode serial\|parallel] [--wip-limit N] [--init-only] [--no-open] [--port 3055]` | 初始化纯数据 `.agents/kanban/`（`board.json` + `cards/*.md` + `history.md`）并在 Boss Web 打开；停止守护进程请用 `boss service stop web` |
 | `boss code [路径] [--port 6063]` | 启动网页版 VS Code（coderaft），自动打开浏览器并预装常用插件；同一目录重复调用只重新激活，不换端口；闲置 2 小时自动关闭 |
 | `boss code stop [路径] [--port 6063]` | 停止当前项目记录的网页编辑器；显式传 `--port` 时也可按端口停止 |
 | `boss list-skills [分类路径]` | 无参数时只显示顶层分类、递归技能数与分类说明；指定路径时完整展开该子树，展示技能描述与绝对入口路径 |
-| `boss search-skills "<关键词>" [--limit 5]` | 搜索全部技能；一个带引号的字符串可包含多个空白分隔的关键词，命中越多、字段越重要、词越少见则排名越前；短英文词按整词匹配 |
+| `boss search-skills "<关键词>" [--limit 5]` | 搜索全部技能；可包含多个空白分隔的关键词，短英文词按整词匹配 |
 | `boss show-skill <技能名>` | 按名字精确定位技能入口；技能文档中写的 `/技能名` 可直接传入 |
-| `boss overview [Profile名] [--tree \| --json \| -i]` | 默认输出全部 Profile、激活状态与分类简略纵览（便于 Agent 与命令行直接检索）；指定 `<Profile名>` 或 `--tree` 展开完整技能树、描述与来源，`--json` 输出结构化数据，传 `-i` / `--interactive` 进入只读交互式浏览 |
-| `boss list-profiles` | 列出默认 Profile 与 `profiles/` 下全部私有 Profile，显示是否启用、技能数和目录 |
-| `boss doctor [-s \| --skill] [--all] [--include-synced] [--strict]` | 综合自检：默认检查各 AI 客户端目录是否有平铺技能泄露、以及 Claude Code / Antigravity 是否已注入 `SessionStart` 钩子；传 `-s`/`--skill` 检查技能 frontmatter 与手写技能死链，`--all` 同时执行两项 |
-| `boss install-hooks [--client all\|claude\|antigravity] [--check]` | 为本机已安装的 Claude Code / Antigravity 注入 `SessionStart` 钩子（会话开始前注入轻量路由引导并自动告警泄露）；`--check` 只检查不写入 |
-| `boss upgrade [--check]` | 升级 boss 框架：拉取本仓库的 Git 更新，并按变更自动重新安装或同步技能；`--check` 只检查不拉取 |
-| `boss link-skills [--harness all\|agents\|claude] [--replace]` | 为各 Harness 技能目录（`~/.agents/skills`、`~/.claude/skills` 等）投影单一入口软链 `boss -> ~/.boss/boss` |
-| `boss migrate-home [--to ~/.boss] [--dry-run] [-y]` | 把旧路径（如 `~/.agents/skills`）下的 boss 仓库平滑迁至 `~/.boss`，自动保留第三方平铺技能并刷新全部路径、钩子与运行时 |
-| `boss link-claude-skills [--replace-claude-skills]` | （兼容别名，推荐使用 `boss link-skills`）为 `~/.claude/skills` 投影 `boss` 单一入口 |
+| `boss overview [Profile名] [--tree \| --json \| -i]` | 输出 Profile、激活状态与分类纵览；`--tree` 展开完整技能树，`--json` 输出结构化数据，`-i` 进入只读交互式浏览 |
+| `boss list-profiles` | 列出默认 Profile 与 `profiles/` 下全部私有 Profile |
+| `boss doctor [-s \| --skill] [--all] [--include-synced] [--strict]` | 综合自检：平铺技能泄露、客户端钩子、Antigravity Boss 插件与 Boss Web 健康状态；`-s`/`--skill` 检查技能规范与死链 |
+| `boss install-hooks [--client all\|claude\|antigravity] [--check]` | 为本机已安装的 Claude Code / Antigravity 注入 `SessionStart` 钩子；`--check` 只检查不写入 |
+| `boss install-plugin [--check \| --uninstall \| --force]` | 为 Antigravity 安装/检查/卸载 Boss 插件（`~/.gemini/config/plugins/boss`，提供 `boss-artifacts` MCP 与评论回传钩子） |
+| `boss upgrade [--check]` | 升级 boss 框架：拉取 Git 更新并按变更自动重新安装或同步技能；`--check` 只检查不拉取 |
+| `boss link-skills [--harness all\|agents\|claude] [--replace]` | 为各 Harness 技能目录投影单一入口软链 `boss -> ~/.boss/boss` |
+| `boss migrate-home [--to ~/.boss] [--dry-run] [-y]` | 把旧路径（如 `~/.agents/skills`）下的 boss 仓库平滑迁至 `~/.boss` 并刷新全部路径 |
 | `boss build-system-prompt [--replace-system-targets] [--no-link]` | 按 Profile 合成全局系统上下文到 `.local/SYSTEM.md`，并链接到 `config.json` 的 `systemTargets` |
-| `boss sync-skills [--check] [--only-private]` | 同步默认 Profile 及 `config.json` 中启用的私有 Profile，对齐指纹锁定（支持 `--check` 纯只读检查、`--only-private` 仅同步私有 Profile） |
-| `boss service <start\|stop\|restart\|status\|run\|logs\|uninstall>` | 管理跨平台系统级用户态后台定时同步服务（macOS `launchd` / Linux `systemd --user` / Windows 任务计划程序，默认每天 `09:00` 自动同步，无需 sudo / 管理员权限） |
+| `boss sync-skills [--check] [--only-private]` | 同步默认 Profile 及已启用的私有 Profile，对齐指纹锁定 |
+| `boss service <start\|stop\|restart\|status\|run\|logs\|uninstall> [all\|sync\|web]` | 管理跨平台用户态后台服务：定时技能同步（`sync`）与 Boss Web 守护服务（`web`，默认 `127.0.0.1:3055`） |
 | `boss setup-runtime` | 一键部署/检查独立绿色沙盒引擎 (Node/Bun/uv/Python/rg，支持 `-s` 查看状态) |
 | `boss bun [参数...]` | 使用 boss 内置 Bun 运行时，后续参数原样交给 Bun |
 | `boss uv [参数...]` | 使用 boss 内置 uv 工具，后续参数原样交给 uv |
@@ -199,6 +189,8 @@ boss python -m unittest discover -s tests -v
 ├── sources.json                   ← 默认 Profile 的上游清单（Git 跟踪）
 ├── sources.lock.json              ← 默认 Profile 的同步锁定状态（Git 跟踪）
 ├── registry/
+│   ├── artwork/
+│   │   └── boss-artifacts/        ← 原创技能：Boss Web 五类交互式 Artifact 创作与评审
 │   ├── dev/                       ← 共享手写技能，直接按逻辑分类存放（Git 跟踪）
 │   ├── workflow/                  ← 共享手写技能（Git 跟踪）
 │   └── .synced/                   ← 默认 Profile 的下载产物（Git 整体忽略）
@@ -210,30 +202,44 @@ boss python -m unittest discover -s tests -v
 │       └── registry/
 │           ├── skills/                ← 手写、未分类技能
 │           └── .synced/skills/        ← 下载、未分类技能
-├── install.sh                     ← macOS / Linux 免 chmod 一键安装脚本
-├── install.ps1                    ← Windows PowerShell 一键安装脚本
+├── install.sh                     ← macOS / Linux 免 chmod 一键安装脚本（含 studio/web 按需构建）
+├── install.ps1                    ← Windows PowerShell 一键安装脚本（含 studio/web 按需构建）
 ├── install.cmd                    ← Windows 双击即装批处理脚本
 ├── .githooks/                     ← git pull 后自动重新安装、同步技能或重新合成系统上下文
-├── .local/                        ← 本机运行记录、定时同步日志与合成的 SYSTEM.md（Git 忽略）
+├── plugins/
+│   └── antigravity/               ← Antigravity Boss 插件模板（plugin.json、README.md；安装至 ~/.gemini/config/plugins/boss）
+├── web/                           ← Boss Web 本地单端口守护服务与工作区 UI（dist/ 不入 Git，安装时自动构建）
+│   ├── app/                       ← React 工作台前端（Astryx UI + Kubai Icons + 离线 JetBrains Mono）
+│   ├── server/                    ← Node HTTP/WS API、MCP 服务与 Antigravity 评论钩子桥接
+│   ├── shared/                    ← 前后端共享类型与纯数据契约
+│   ├── cli/                       ← boss-artifacts CLI 桥接入口
+│   └── scripts/build.mjs          ← esbuild + Vite 构建脚本（输出至 web/dist/）
+├── studio/                        ← 裁剪版 Open-Artifacts 5 类编辑器与预编译 WASM 画布引擎（Apache-2.0）
+│   ├── artifact-types/            ← page / design / whiteboard / docs / slides 类型定义与参考文档
+│   ├── packages/                  ← 5 类编辑器、server-sdk、type-server 与预编译 wasm-canvas / wasm-wb-geom / wasm-export
+│   └── scripts/build.mjs          ← 一键构建脚本（输出至 studio/dist/）
+├── .local/                        ← 本机运行记录、工作区注册表、服务日志与合成的 SYSTEM.md（Git 忽略）
 ├── bin/
 │   ├── boss                       ← 框架统一 CLI 入口
 │   ├── boss_runtime.py            ← 沙盒工具定位、检查与参数透传
-│   ├── boss_services.py           ← 看板与网页编辑器服务
-│   ├── boss_sync_service.py       ← 跨平台用户态后台定时同步服务（launchd / systemd / schtasks）
-│   ├── overview.py                ← Profile 与技能树「纵览」（静态输出与交互式 TUI）
-│   ├── skill_boss_profiles.py     ← Profile 路径与本机配置的统一约定
-│   ├── doctor.py                  ← 综合自检（平铺技能泄露、客户端钩子、技能规范）
+│   ├── boss_web_client.py         ← boss artifacts / boss kanban（纯数据脚手架与工作区打开）
+│   ├── workspace_registry.py      ← 本机多项目工作区注册表（.local/workspaces.json）
+│   ├── antigravity_plugin.py      ← boss install-plugin（Antigravity 插件安装与健康检查）
+│   ├── boss_service_cli.py        ← 统一管理 sync 与 web 后台服务入口
+│   ├── boss_code_service.py       ← 网页版 VS Code（coderaft）启动、复用与空闲回收
+│   ├── service_common.py          ← 后台服务公共路径、PID 与状态工具
+│   ├── service_sync_backends.py   ← sync 定时任务后端（launchd / systemd / schtasks）
+│   ├── service_sync_runner.py     ← sync 后台执行器与日志轮转
+│   ├── service_web_backends.py    ← Boss Web 常驻守护后端（launchd / systemd / schtasks）
+│   ├── service_web_runner.py      ← Boss Web 进程拉起、端口探活与健康检查
+│   ├── doctor.py                  ← 综合自检（泄露、钩子、Antigravity 插件、Web 服务、技能规范）
 │   ├── client_hooks.py            ← Claude Code / Antigravity SessionStart 钩子注入与检查
 │   ├── session_start_hook.py      ← 客户端会话开始前执行的轻量引导与泄露告警钩子
 │   ├── skill_doctor.py            ← 技能规范与死链检查（由 boss doctor -s 调用）
 │   ├── harness_skills.py          ← 统一管理各 Harness 技能目录的单一入口投影与泄露检测
 │   ├── migrate_home.py            ← 从旧路径（~/.agents/skills）一键平滑迁移至 ~/.boss
-│   ├── claude_skills.py           ← 兼容薄包装（委托给 harness_skills.py）
 │   ├── system_context.py          ← 合成全局系统上下文并链接到各工具
-│   ├── link_utils.py              ← 链接替换时共用的备份与询问工具
-│   ├── install-python.ps1         ← Windows Python 检测与自动安装引导
 │   ├── sync_skills.py             ← 依赖同步与下载方法分派
-│   ├── sync_common.py             ← 各下载方法共用的指纹与文件工具
 │   ├── setup-runtime.sh           ← Unix 运行环境部署引擎
 │   └── setup-runtime.ps1          ← Windows 运行环境部署引擎
 ├── boss/                          ← 唯一被 Agent 默认感知的入口技能
@@ -420,6 +426,33 @@ flowchart TD
 
 ---
 
+## Boss Web 工作台与 Artifacts Studio
+
+为了让 `agent-friendly-context` 的产品规约、交付看板与交互式可视资产拥有统一的本地可视化工作台，Boss 内置了单端口常驻服务 **Boss Web**（默认地址 `http://127.0.0.1:3055`），通过 `boss service start web --port 3055` 或首次运行 `boss artifacts` / `boss kanban` 自动按需拉起。
+
+- **单端口多项目工作台（Workspace Switcher）**：顶部提供项目级 Workspace Switcher 与 Finder 风格目录选择器，随时添加、切换或移除本地项目工作区，无需为每个仓库开不同端口。界面基于 **Meta Astryx UI**（`@astryxdesign/core`）+ **Cobalt Blue Kubai Icons**（`kubai-icons-react`）+ 离线内置 **JetBrains Mono** 字体，纯本地离线可用。
+- **Specs 规约视图与双模式富文本编辑**：原生解析 `.agents/specs/<spec>/README.md` 顶部的 YAML frontmatter 元数据；集成 Meta Astryx **`@astryxdesign/richtext`** 提供 **WYSIWYG 所见即所得 / Markdown 源码**双模式无缝切换编辑；在同一页面聚合 Spec 级 `artifacts/` 与 Engineering、Kanban 的双向关联跳转。
+- **Artifacts Studio（5 类精简版 Open-Artifacts）**：运行 `boss artifacts --project-dir .` 即可打开，采用双层存储——Spec 级 `.agents/specs/<spec>/artifacts/<slug>/` 与项目级 `.agents/artifacts/<slug>/`。完整保留并深度裁剪了 5 类交互式产物：**`page`**（HTML 交互原型）、**`design`**（WebGL2 UI 设计画布）、**`whiteboard`**（架构图/流程图白板）、**`docs`**（可批注活文档）、**`slides`**（演示文稿），内置预编译 WebGL2/WASM 画布引擎（`wasm-canvas`、`wasm-wb-geom`、`wasm-export`，零本地编译依赖），支持画布中英文（ZH/EN）实时同步以及可折叠 **Ask / Comments** 评论抽屉。
+- **纯数据 Kanban 看板**：运行 `boss kanban --project-dir .` 仅在项目仓库初始化纯数据目录 `.agents/kanban/{board.json, cards/<id>.md, history.md}`，**彻底移除旧版 HTML/JS/CSS 样板文件（零 boilerplate 污染）**，由 Boss Web 统一提供拖拽泳道、WIP 限制与卡片详情查看。
+- **Antigravity 插件集成**：运行 `boss install-plugin` 自动部署插件至 `~/.gemini/config/plugins/boss`，向 Antigravity 暴露 `boss-artifacts` MCP 工具集（`Artifact`、`ArtifactData`、`ArtifactComments`、`ShowArtifact`）以及 `boss-artifacts-comments` 评论回传钩子（用户在浏览器点击 *Send to agent* 后自动投递至当前对话）。插件与 `boss install-hooks` 写入 `~/.gemini/config/hooks.json` 的 `boss-session-start` 键名完全隔离、和平共存，且不生成 `skills/` 目录，严格维持零平铺技能泄露。
+
+### 多台电脑同步与构建说明
+
+`studio/dist/`、`web/dist/` 与两者的 `node_modules/` 均被 Git 忽略。在另一台电脑首次执行 `sh install.sh` / `.\install.ps1` 或日常执行 `boss upgrade` 时：
+
+- 安装脚本会在 `boss setup-runtime` 准备完内置 `boss bun` 与 `boss node` 后，自动检查 `studio/` 与 `web/` 的构建产物；
+- 若 `studio/dist/server/cli.mjs` 与 `web/dist/server.mjs` 已存在且晚于源码与 `package.json` / `bun.lock`，会直接**快速跳过**，几乎零耗时；
+- 若缺少产物或上游源码有更新，会自动安装依赖并执行 `boss node scripts/build.mjs`；若当时处于离线环境导致拉包失败，也不会中断安装，只会打印明确的手动构建提示。
+
+离线恢复后或二次开发时，也可以手动触发构建：
+
+```bash
+(cd ~/.boss/studio && boss bun install --registry=https://registry.npmjs.org && boss node scripts/build.mjs)
+(cd ~/.boss/web && boss bun install --registry=https://registry.npmjs.org && boss node scripts/build.mjs)
+```
+
+---
+
 ## 日常使用
 
 ### 拉取仓库更新
@@ -428,7 +461,7 @@ flowchart TD
 
 安装脚本还会把本仓库的 Git 钩子目录设为 `.githooks/`。之后 `git pull`（合并或 `--rebase` 都可以）会按拉下来的变更自动刷新本机：
 
-- 安装脚本、`bin/`、补全脚本、`boss/` 或钩子本身有变化：重新运行安装脚本；
+- 安装脚本、`bin/`、补全脚本、`boss/`、`plugins/`、`web/`、`studio/` 或钩子本身有变化：重新运行安装脚本（并按需增量构建 `studio/dist/` 与 `web/dist/`）；
 - `sources.json` 或 `sources.lock.json` 变化：执行 `boss sync-skills`，因为下载产物不进 Git（同步后会顺带重新合成系统上下文）；
 - 只有 `BOOTSTRAP.md` 或默认 Profile 的 `SYSTEM.md` 变化：执行 `boss build-system-prompt`；
 - 其他变化：不做任何事。
@@ -448,28 +481,30 @@ boss sync-skills --check  # 只检查全部已加载 Profile（有更新则退�
 
 同步的可靠性来自三条设计：**幂等**（跑一百遍结果一样）、**可重复**（内容只取决于上游 commit 或技能版本，不取决于时间或机器）、**可无人值守**（CI 里也能跑）。
 
-### 后台定时同步服务（`boss service`）
+### 后台守护服务（`boss service`）
 
-GitHub Actions 只会同步公开仓库的默认 Profile；如果你在本机启用了私有 Profile（如公司内网或个人私有源），可以直接启用 `boss service`，让操作系统以用户态后台服务每天自动同步，全程无需 `sudo` 或管理员权限：
+`boss service` 统一管理两类跨平台用户态后台服务（全程无需 `sudo` 或管理员权限）：
+
+- **`sync`**：定时同步默认 Profile 与本机私有 Profile（GitHub Actions 只同步公开仓库默认 Profile）；
+- **`web`**：常驻守护 **Boss Web** 工作台（默认监听 `http://127.0.0.1:3055`），为 `boss artifacts`、`boss kanban` 与 Antigravity MCP 提供单端口常驻后端。
 
 ```bash
-boss service start                  # 默认每天 09:00 自动同步默认 + 已启用的私有 Profile
-boss service start --at 08:30       # 指定每天 08:30 同步
-boss service start --interval 6h    # 按固定间隔同步（支持 Nh / Nm）
-boss service start --only-private   # 仅定时同步本机已启用的私有 Profile
-boss service run                    # 立即前台跑一次，验证同步与日志是否正常
-boss service status                 # 查看后端状态、调度规则与最近一次执行摘要（支持 --json）
-boss service logs -n 50             # 查看最近 50 行同步日志
-boss service restart --at 10:00     # 修改配置并重启服务
-boss service stop                   # 暂停后台定时触发（保留历史日志与状态）
-boss service uninstall              # 彻底移除系统级定时服务与本地调度配置
+boss service start sync             # 默认每天 09:00 自动同步默认 + 已启用的私有 Profile
+boss service start sync --at 08:30  # 指定每天 08:30 同步（支持 --interval 6h / --only-private）
+boss service start web --port 3055  # 启动 Boss Web 常驻守护服务（默认 127.0.0.1:3055）
+boss service start all              # 一并启动 sync 与 web 后台服务
+boss service status                 # 查看 sync 与 web 的运行状态、调度规则与健康摘要（支持 --json）
+boss service logs web -n 50         # 查看 Boss Web 最近 50 行日志（或 sync 日志）
+boss service restart web            # 重启 Boss Web 守护服务
+boss service stop web               # 停止 Boss Web 守护服务（保留工作区记录与历史日志）
+boss service uninstall [all|sync|web] # 彻底移除对应系统级后台服务与本地调度配置
 ```
 
 跨平台后端自动适配：
 
-- **macOS**：`launchd` LaunchAgent（`~/Library/LaunchAgents/com.shenqingchuan.boss.sync.plist`）
-- **Linux**：`systemd --user` Timer + Service（`~/.config/systemd/user/boss-sync.{service,timer}`，开启 `Persistent=true` 休眠/关机后自动补跑）
-- **Windows**：Task Scheduler（任务名 `BossSkillSync`，使用 UTF-16 XML 注册，开启休眠补跑与电池模式运行，并优先使用 `pythonw.exe` 避免弹出黑窗）
+- **macOS**：`launchd` LaunchAgent（`~/Library/LaunchAgents/com.shenqingchuan.boss.{sync,web}.plist`）
+- **Linux**：`systemd --user`（`~/.config/systemd/user/boss-sync.{service,timer}` 与 `boss-web.service`，定时任务开启 `Persistent=true` 休眠/关机后自动补跑）
+- **Windows**：Task Scheduler（任务名 `BossSkillSync` / `BossWebServer`，使用 UTF-16 XML 注册，优先使用 `pythonw.exe` 避免弹出黑窗）
 
 服务的调度配置、并发锁、最近执行状态与日志（超过 2MB 自动轮转）统一存放在 `.local/` 下，不进入 Git。
 
@@ -540,11 +575,12 @@ Git 来源支持「单品挑选」与「整套镜像」两种引入方式：
 | 给分类目录写概览与搜索说明 | 对应 Profile 的 `sources.json` 里的 `categories` |
 | 环境自检（平铺泄露与钩子状态） | 跑 `boss doctor` |
 | 为客户端注入 SessionStart 钩子 | 跑 `boss install-hooks` |
+| 安装/检查 Antigravity Boss 插件 | 跑 `boss install-plugin`（`--check` / `--uninstall`） |
+| 打开项目 Artifacts 或纯数据看板 | 跑 `boss artifacts --project-dir .` / `boss kanban --project-dir .` |
+| 管理本机定时同步与 Boss Web 服务 | 跑 `boss service start [all\|sync\|web]` |
 | 新增或修改原创技能后自查 | 跑 `boss doctor -s`（或 `boss doctor --skill`） |
 | 调整同步分派或 Git 下载 | `bin/sync_skills.py` |
-| 开启或管理本机每日定时同步（含私有 Profile） | 跑 `boss service start`（实现见 `bin/boss_sync_service.py`） |
 | 部署绿色运行时沙盒 | 跑 `boss setup-runtime` |
-| 启动项目任务看板 | 跑 `boss kanban [项目路径]` |
 | 调整自动同步节奏 | `.github/workflows/sync-skills.yml` |
 | 调整给 Agent 的通用引导 | `BOOTSTRAP.md`，改完跑 `boss build-system-prompt` |
 | 调整全局系统上下文 | 对应 Profile 的 `SYSTEM.md`，改完跑 `boss build-system-prompt` |
@@ -599,8 +635,11 @@ chore(registry): 同步上游技能
 
 ## 致谢
 
-技能库的内容来自这些优秀的开源项目，版权归各自作者所有：
+Boss Web、Artifacts Studio 与技能库得益于以下优秀的开源项目，版权归各自作者所有：
 
+- [openartifactsai/open-artifacts](https://github.com/openartifactsai/open-artifacts) —— Open-Artifacts（Apache-2.0，`studio/` 裁剪保留其 5 类交互式 Artifact 编辑器与 WebGL2/WASM 画布引擎）
+- [Meta Astryx](https://github.com/meta/astryx)（`@astryxdesign/core` & `@astryxdesign/richtext`）—— Boss Web 界面组件体系与所见即所得 / Markdown 双模式富文本编辑器
+- [kubai087/kubai-icons](https://github.com/kubai087/kubai-icons)（`kubai-icons-react`）—— Kubai（Boss Web Cobalt Blue 图标体系）
 - [antfu/skills](https://github.com/antfu/skills) —— Anthony Fu
 - [vuejs-ai/skills](https://github.com/vuejs-ai/skills) —— vuejs-ai
 - [mattpocock/skills](https://github.com/mattpocock/skills) —— Matt Pocock
@@ -611,7 +650,8 @@ chore(registry): 同步上游技能
 
 ## 许可
 
-本仓库自身的代码（`boss/` 与 `bin/`）以 [MIT](./LICENSE) 授权。
+本仓库自身的代码（`boss/`、`bin/`、`web/` 与 `plugins/`）以 [MIT](./LICENSE) 授权。
+`studio/` 衍生自 Open-Artifacts，保留其 [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) 许可证。
 `registry/.synced/` 下的第三方技能保留其上游许可证，详见各技能目录。
 
 <div align="center">

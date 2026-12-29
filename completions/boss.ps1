@@ -11,11 +11,17 @@ $BossArgumentCompleter = {
         if ($wordToComplete.StartsWith("-")) {
             $candidates = @("-h", "--help")
         } else {
-            $candidates = @("kanban", "code", "service", "list-skills", "search-skills", "show-skill", "overview", "list-profiles", "doctor", "install-hooks", "link-skills", "migrate-home", "link-claude-skills", "sync-skills", "build-system-prompt", "upgrade", "setup-runtime", "bun", "uv", "python", "node", "npm")
+            $candidates = @("artifacts", "kanban", "code", "service", "list-skills", "search-skills", "show-skill", "overview", "list-profiles", "doctor", "install-hooks", "install-plugin", "link-skills", "migrate-home", "link-claude-skills", "sync-skills", "build-system-prompt", "upgrade", "setup-runtime", "bun", "uv", "python", "node", "npm")
         }
     } else {
         switch ($command) {
-            { $_ -in @("kanban", "code") } {
+            "artifacts" {
+                $candidates = @("unregister", "--project-dir", "-C", "--spec", "--open", "--no-open", "-p", "--port", "-h", "--help")
+            }
+            "kanban" {
+                $candidates = @("stop", "--project-dir", "-C", "--mode", "--wip-limit", "--init-only", "--no-open", "-p", "--port", "-h", "--help")
+            }
+            "code" {
                 $candidates = @("stop", "-p", "--port", "-h", "--help")
             }
             "service" {
@@ -28,24 +34,28 @@ $BossArgumentCompleter = {
                         $candidates = @("start", "stop", "restart", "status", "run", "logs", "uninstall")
                     }
                 } else {
+                    $targets = @("all", "sync", "web")
                     switch ($subcommand) {
                         { $_ -in @("start", "restart") } {
-                            $candidates = @("--at", "--interval", "--only-private", "--all", "-h", "--help")
+                            $candidates = $targets + @("--at", "--interval", "--only-private", "--all", "--port", "-p", "--host", "-h", "--help")
                         }
                         "status" {
-                            $candidates = @("--json", "-h", "--help")
+                            $candidates = $targets + @("--json", "-h", "--help")
                         }
                         "run" {
                             $candidates = @("--only-private", "--all", "-h", "--help")
                         }
                         "logs" {
-                            $candidates = @("-n", "--lines", "-h", "--help")
+                            $candidates = @("sync", "web", "-n", "--lines", "-h", "--help")
                         }
                         { $_ -in @("stop", "uninstall") } {
-                            $candidates = @("-h", "--help")
+                            $candidates = $targets + @("-h", "--help")
                         }
                     }
                 }
+            }
+            "install-plugin" {
+                $candidates = @("--check", "--uninstall", "--force", "-h", "--help")
             }
             "list-skills" {
                 $candidates = @(& boss _complete skill-dirs $wordToComplete 2>$null)

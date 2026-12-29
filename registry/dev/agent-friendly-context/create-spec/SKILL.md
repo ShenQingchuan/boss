@@ -26,10 +26,33 @@ description: 将讨论好的业务需求、产品方案或系统稳定规约落�
 
 ```text
 .agents/specs/<spec-name>/
-├── README.md (或 spec.md) # 【必须】该需求的主方案说明
-├── assets/                # 【可选】相关的原型截图、交互图或草图
+├── README.md              # 【必须】YAML frontmatter + 主方案说明
+├── artifacts/             # 【可选】本 Spec 专属的交互式 Artifact（page/design/whiteboard/docs/slides）
+│   └── <slug>/
+├── assets/                # 【可选】静态图片、原型截图或草图
 └── examples/              # 【可选】接口样例数据、第三方响应示例等
 ```
+
+### YAML Frontmatter 规范
+
+`README.md` 顶部应包含结构化 YAML frontmatter，供 Boss Web 列表筛选、看板关联与状态追踪使用：
+
+```yaml
+---
+title: 用户权限导出功能
+status: approved               # draft | review | approved | in_progress | shipped | deprecated
+owner: "@alice"                # 可选：负责人或团队
+tags: [permissions, export]    # 可选：小写标签列表
+created: 2026-12-20            # 可选：YYYY-MM-DD
+updated: 2026-12-29            # 必填：YYYY-MM-DD
+summary: 支持管理员按角色筛选并导出用户权限明细表。  # 可选：一句话摘要
+tracking: []                   # 可选：外部 issue 链接列表（外部追踪模式使用）
+---
+```
+
+- 目录名 `<spec-name>` 须匹配 `^[a-z0-9][a-z0-9-]*$`；
+- `status` 取值：`draft` | `review` | `approved` | `in_progress` | `shipped` | `deprecated`；
+- 需要为本 Spec 创建交互式原型、线框图、流程图、标注文档或演示文稿时，调用 `/boss-artifacts` 存放在 `.agents/specs/<spec-name>/artifacts/<slug>/`（跨多个 Spec 的项目级 Artifact 则放在 `.agents/artifacts/<slug>/`）。
 
 ---
 
@@ -69,5 +92,5 @@ Spec 记录稳定事实和验收依据，不写临时任务清单、实施进度
 
 1. **提取上下文**：梳理会话历史，提取出业务背景、达成的共识、流程细节与技术决策。
 2. **确定目录名**：提炼一个语义清晰的英文小写目录名（如 `.agents/specs/<spec-name>/`）。
-3. **组织与写入**：将主干内容写入 `.agents/specs/<spec-name>/README.md`。若讨论中附带了图片、JSON 数据等素材，同步归置到同级的 `assets/` 或 `examples/` 目录下。
+3. **组织与写入**：将带 YAML frontmatter 的主干内容写入 `.agents/specs/<spec-name>/README.md`。若讨论中附带了图片、JSON 数据等素材，同步归置到同级的 `assets/` 或 `examples/` 目录下；交互式原型或图表放到 `artifacts/<slug>/` 并调用 `/boss-artifacts`。
 4. **交付成果**：文件落盘后，告知用户落盘路径与核心概要，请用户审阅。

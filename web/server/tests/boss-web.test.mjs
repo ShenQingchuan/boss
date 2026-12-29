@@ -1,0 +1,458 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createBossWebApp } from '../app.ts';
+import { deriveWorkspaceId } from '../workspaces.ts';
+import { resolveSpecStaticFile } from '../specs.ts';
+import { studioArtifactId } from '../type-servers.ts';
+import {
+  extractHookReply,
+  extractHookSession,
+  extractHookWorkspace,
+  extractHookWorkspacePaths,
+  formatAntigravityHookAnswer,
+} from '../antigravity/hooks.ts';
+
+function makeTempProject() {
+  const base = mkdtempSync(join(tmpdir(), 'boss-web-test-'));
+  const bossRoot = join(base, 'boss');
+  const projectDir = join(base, 'My Demo Project');
+  mkdirSync(join(bossRoot, '.local'), { recursive: true });
+  mkdirSync(join(projectDir, '.agents', 'specs', 'permission-export', 'assets'), { recursive: true });
+  mkdirSync(join(projectDir, '.agents', 'engineering', 'export-svc'), { recursive: true });
+
+  writeFileSync(
+    join(projectDir, '.agents', 'specs', 'permission-export', 'README.md'),
+    [
+      '---',
+      'title: 用户权限导出功能',
+      'status: approved',
+      'owner: "@alice"',
+      'tags: [Permissions, Export]',
+      'updated: 2026-12-29',
+      '---',
+      '',
+      '# 用户权限导出功能',
+      '',
+      '## 背景与目标',
+      '支持管理员按角色导出权限明细。',
+      '',
+      '## 验收标准',
+      '- [x] 支持 CSV 导出',
+      '- [ ] 支持角色筛选',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(join(projectDir, '.agents', 'specs', 'permission-export', 'assets', 'note.txt'), 'hello asset');
+  writeFileSync(
+    join(projectDir, '.agents', 'engineering', 'export-svc', 'README.md'),
+    [
+      '# Export Service',
+      '- 状态: 进行中',
+      '- 关联产品规格: `.agents/specs/permission-export/README.md`',
+      '- 关联产品卡片: `feat-001`',
+      '',
+    ].join('\n'),
+  );
+
+  return { base, bossRoot, projectDir, cleanup: () => rmSync(base, { recursive: true, force: true }) };
+}
+
+test('deterministic workspaceId matches Python slug-hash8 SHA-256 algorithm', () => {
+  const tmp = makeTempProject();
+  try {
+    const canonical = realpathSync(tmp.projectDir);
+    const expectedHash = createHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 8);
+    const { id } = deriveWorkspaceId(tmp.projectDir);
+    assert.equal(id, `my-demo-project-${expectedHash}`);
+  } finally {
+    tmp.cleanup();
+  }
+});
+
+test('full HTTP/API/Kanban/Specs/Artifacts/MCP/Hook lifecycle', async () => {
+  const tmp = makeTempProject();
+  const app = createBossWebApp({ bossRoot: tmp.bossRoot, port: 0, host: '127.0.0.1' });
+  const port = await app.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const json = async (path, init) => {
+    const res = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
+    });
+    return { status: res.status, body: await res.json() };
+  };
+
+  try {
+    // Health
+    const health = await json('/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.body.ok, true);
+    assert.equal(health.body.service, 'boss-web');
+
+    // Origin guard rejects foreign origins
+    const badOrigin = await json('/api/workspaces/register', {
+      method: 'POST',
+      headers: { origin: 'https://evil.example.com' },
+      body: JSON.stringify({ projectDir: tmp.projectDir }),
+    });
+    assert.equal(badOrigin.status, 403);
+
+    // Register workspace
+    const reg = await json('/api/workspaces/register', {
+      method: 'POST',
+      body: JSON.stringify({ projectDir: tmp.projectDir }),
+    });
+    assert.equal(reg.status, 200);
+    const wid = reg.body.workspace.id;
+    assert.ok(existsSync(join(tmp.bossRoot, '.local', 'workspaces.json')));
+
+    // Specs read + update + static asset + traversal block
+    const specsRes = await json(`/api/workspaces/${wid}/specs`);
+    assert.equal(specsRes.body.specs.length, 1);
+    assert.equal(specsRes.body.specs[0].frontmatter.status, 'approved');
+    assert.deepEqual(specsRes.body.specs[0].frontmatter.tags, ['permissions', 'export']);
+    assert.equal(specsRes.body.specs[0].engineeringUnits, 1);
+
+    const specDetail = await json(`/api/workspaces/${wid}/specs/permission-export`);
+    assert.equal(specDetail.body.spec.acceptance.length, 2);
+    assert.equal(specDetail.body.spec.assets.includes('note.txt'), true);
+
+    const assetRes = await fetch(`${baseUrl}/api/workspaces/${wid}/specs/permission-export/files/assets/note.txt`);
+    assert.equal(assetRes.status, 200);
+    assert.equal(await assetRes.text(), 'hello asset');
+
+    const traversal = await fetch(`${baseUrl}/api/workspaces/${wid}/specs/permission-export/files/assets%2f..%2fREADME.md`);
+    assert.equal(traversal.status, 403);
+    assert.throws(() => resolveSpecStaticFile(tmp.projectDir, 'permission-export', 'assets/../README.md'));
+    assert.throws(() => resolveSpecStaticFile(tmp.projectDir, 'permission-export', 'README.md'));
+
+    // Kanban: init, strict spec check, WIP limit, parallel worktree check, archive
+    const kInit = await json(`/api/workspaces/${wid}/kanban/init`, {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'serial', wipLimit: 1 }),
+    });
+    assert.equal(kInit.status, 200);
+    assert.ok(existsSync(join(tmp.projectDir, '.agents', 'kanban', 'board.json')));
+
+    const missingSpec = await json(`/api/workspaces/${wid}/kanban/cards`, {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Bad Card', spec: '.agents/specs/does-not-exist/README.md' }),
+    });
+    assert.equal(missingSpec.status, 422);
+
+    const c1 = await json(`/api/workspaces/${wid}/kanban/cards`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: '增加用户权限导出功能',
+        lane: 'in_progress',
+        spec: '.agents/specs/permission-export/README.md',
+        priority: 'high',
+      }),
+    });
+    assert.equal(c1.status, 201);
+    assert.equal(c1.body.card.id, 'feat-001');
+    assert.equal(c1.body.card.linkedEngineering.length, 1);
+
+    const c2 = await json(`/api/workspaces/${wid}/kanban/cards`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: '修复导出中文乱码',
+        kind: 'fix',
+        lane: 'in_progress',
+        spec: '.agents/specs/permission-export/README.md',
+      }),
+    });
+    assert.equal(c2.status, 409);
+
+    const c2Todo = await json(`/api/workspaces/${wid}/kanban/cards`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: '修复导出中文乱码',
+        kind: 'fix',
+        lane: 'todo',
+        spec: '.agents/specs/permission-export/README.md',
+      }),
+    });
+    assert.equal(c2Todo.status, 201);
+    assert.equal(c2Todo.body.card.id, 'fix-001');
+
+    // Parallel mode worktree uniqueness
+    await json(`/api/workspaces/${wid}/kanban/board`, {
+      method: 'PUT',
+      body: JSON.stringify({ mode: 'parallel', wipLimit: 3 }),
+    });
+    const noWt = await json(`/api/workspaces/${wid}/kanban/cards/fix-001`, {
+      method: 'PATCH',
+      body: JSON.stringify({ lane: 'in_progress' }),
+    });
+    assert.equal(noWt.status, 422);
+
+    const okWt = await json(`/api/workspaces/${wid}/kanban/cards/fix-001`, {
+      method: 'PATCH',
+      body: JSON.stringify({ lane: 'in_progress', worktree: 'fix/csv-encoding' }),
+    });
+    assert.equal(okWt.status, 200);
+    assert.equal(okWt.body.card.worktree, 'fix/csv-encoding');
+
+    // Leaving in_progress clears worktree
+    const backTodo = await json(`/api/workspaces/${wid}/kanban/cards/fix-001`, {
+      method: 'PATCH',
+      body: JSON.stringify({ lane: 'todo' }),
+    });
+    assert.equal(backTodo.status, 200);
+    assert.equal(backTodo.body.card.worktree, undefined);
+
+    // Archive feat-001
+    const arch = await json(`/api/workspaces/${wid}/kanban/cards/feat-001/archive`, {
+      method: 'POST',
+      body: JSON.stringify({ result: '验收通过', changedFiles: ['src/export.ts'] }),
+    });
+    assert.equal(arch.status, 200);
+    assert.equal(existsSync(join(tmp.projectDir, '.agents', 'kanban', 'cards', 'feat-001.md')), false);
+    const hist = await json(`/api/workspaces/${wid}/kanban/history`);
+    assert.equal(hist.body.entries.length, 1);
+    assert.equal(hist.body.entries[0].id, 'feat-001');
+
+    // Dual-layer Artifacts (all 5 types)
+    const types = [
+      { scope: 'project', slug: 'proto-home', type: 'page', title: 'Home Proto' },
+      { scope: 'spec', specName: 'permission-export', slug: 'export-ui', type: 'design', title: 'Export UI' },
+      { scope: 'spec', specName: 'permission-export', slug: 'export-flow', type: 'whiteboard', title: 'Export Flow' },
+      { scope: 'project', slug: 'guide-doc', type: 'docs', title: 'Guide Doc' },
+      { scope: 'project', slug: 'launch-deck', type: 'slides', title: 'Launch Deck' },
+    ];
+    for (const item of types) {
+      const r = await json(`/api/workspaces/${wid}/artifacts`, { method: 'POST', body: JSON.stringify(item) });
+      assert.equal(r.status, 201, `failed creating ${item.type}`);
+      assert.equal(r.body.artifact.type, item.type);
+    }
+    const allArts = await json(`/api/workspaces/${wid}/artifacts`);
+    assert.equal(allArts.body.artifacts.length, 5);
+    const specArts = await json(`/api/workspaces/${wid}/artifacts?scope=spec&spec=permission-export`);
+    assert.equal(specArts.body.artifacts.length, 2);
+
+    // Verify canonical studio scaffolds
+    const docsManifest = JSON.parse(readFileSync(join(tmp.projectDir, '.agents', 'artifacts', 'guide-doc', 'doc', 'doc.json'), 'utf8'));
+    assert.equal(docsManifest.format, 'open-artifacts-docs');
+    const tabId = Object.keys(docsManifest.tabs)[0];
+    assert.ok(tabId && existsSync(join(tmp.projectDir, '.agents', 'artifacts', 'guide-doc', 'doc', 'tabs', `${tabId}.json`)));
+    assert.ok(existsSync(join(tmp.projectDir, '.agents', 'artifacts', 'guide-doc', 'doc', '.sessions.json')));
+    const designCanvas = JSON.parse(readFileSync(join(tmp.projectDir, '.agents', 'specs', 'permission-export', 'artifacts', 'export-ui', 'project', 'canvas.json'), 'utf8'));
+    assert.equal(designCanvas.v, 3);
+    const slidesDeck = JSON.parse(readFileSync(join(tmp.projectDir, '.agents', 'artifacts', 'launch-deck', 'project', 'deck.json'), 'utf8'));
+    assert.equal(slidesDeck.v, 5);
+    assert.ok(existsSync(join(tmp.projectDir, '.agents', 'artifacts', 'launch-deck', 'project', 'deck.css')));
+    const wbMeta = JSON.parse(readFileSync(join(tmp.projectDir, '.agents', 'specs', 'permission-export', 'artifacts', 'export-flow', 'db', 'board', 'meta.json'), 'utf8'));
+    assert.equal(wbMeta.v, 1);
+    assert.ok(existsSync(join(tmp.projectDir, '.agents', 'specs', 'permission-export', 'artifacts', 'export-flow', 'db', 'board', 'inks.json')));
+    assert.match(studioArtifactId(join(tmp.projectDir, '.agents', 'artifacts', 'proto-home')), /^[A-Za-z0-9_-]{1,64}$/);
+
+    // Comment -> Inbox -> Hook drain
+    const cmt = await json(`/api/workspaces/${wid}/artifacts/spec/permission-export/export-ui/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ text: '把导出按钮改成主色', sendToAgent: true }),
+    });
+    assert.equal(cmt.status, 201);
+    const commentId = cmt.body.thread.id;
+
+    // Bind session via hook -> adopts unowned message and drains it
+    const hookRes = await json('/api/hook', {
+      method: 'POST',
+      body: JSON.stringify({
+        event: 'UserPromptSubmit',
+        harness: 'antigravity',
+        session: 'conv-123',
+        workspacePaths: [tmp.projectDir],
+        take: true,
+      }),
+    });
+    assert.equal(hookRes.status, 200);
+    assert.equal(hookRes.body.messages.length, 1);
+    assert.match(hookRes.body.messages[0], /把导出按钮改成主色/);
+
+    // Reply via agent endpoint
+    const reply = await json(`/api/agent/comments/${commentId}/reply`, {
+      method: 'POST',
+      body: JSON.stringify({ text: '已改为主题蓝色', resolve: true }),
+    });
+    assert.equal(reply.status, 200);
+    assert.equal(reply.body.thread.status, 'resolved');
+
+    // MCP JSON-RPC tools & ShowArtifact resource
+    const toolsRes = await json('/mcp', {
+      method: 'POST',
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    const toolNames = toolsRes.body.result.tools.map((t) => t.name);
+    assert.deepEqual(toolNames, ['Artifact', 'ArtifactData', 'ArtifactComments', 'ShowArtifact']);
+
+    const showTool = toolsRes.body.result.tools.find((t) => t.name === 'ShowArtifact');
+    assert.equal(showTool._meta.ui.resourceUri, 'ui://boss-artifacts/view.html');
+    assert.ok(showTool._meta['com.google.antigravity/ui'].entrypoints.some((e) => e.type === 'aux_pane'));
+
+    const resRead = await json('/mcp', {
+      method: 'POST',
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'resources/read', params: { uri: 'ui://boss-artifacts/view.html' } }),
+    });
+    assert.match(resRead.body.result.contents[0].text, /Boss Artifacts/);
+
+    const dataSet = await json('/mcp', {
+      method: 'POST',
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: {
+          name: 'ArtifactData',
+          arguments: {
+            action: 'set',
+            workspaceId: wid,
+            artifactId: 'spec:permission-export:export-flow',
+            collection: 'elements',
+            docId: 'node1',
+            data: { type: 'rect', label: 'Start' },
+          },
+        },
+      }),
+    });
+    assert.ok(dataSet.body.result.content[0].text.includes('"ok": true'));
+    const savedDoc = JSON.parse(
+      readFileSync(
+        join(tmp.projectDir, '.agents', 'specs', 'permission-export', 'artifacts', 'export-flow', 'db', 'elements', 'node1.json'),
+        'utf8',
+      ),
+    );
+    assert.equal(savedDoc.label, 'Start');
+  } finally {
+    await app.close();
+    tmp.cleanup();
+  }
+});
+
+test('antigravity hook dialect & transcript.jsonl reply extraction', () => {
+  const tmp = makeTempProject();
+  try {
+    assert.deepEqual(formatAntigravityHookAnswer('SessionStart', 'hello'), {
+      injectSteps: [{ systemMessage: { systemMessage: 'hello' } }],
+    });
+    assert.deepEqual(formatAntigravityHookAnswer('PreInvocation', 'hi'), {
+      injectSteps: [{ systemMessage: { systemMessage: 'hi' } }],
+    });
+    assert.deepEqual(formatAntigravityHookAnswer('Stop', 'keep going'), {
+      decision: 'continue',
+      reason: 'keep going',
+    });
+
+    assert.equal(extractHookSession({ conversationId: 'abc-123' }), 'abc-123');
+    assert.equal(extractHookWorkspace({ workspacePaths: ['/tmp/proj'] }), '/tmp/proj');
+    assert.deepEqual(extractHookWorkspacePaths({ workspace_paths: ['/tmp/snake'] }), ['/tmp/snake']);
+
+    const transcript = join(tmp.base, 'transcript.jsonl');
+    writeFileSync(
+      transcript,
+      [
+        JSON.stringify({ source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'old turn reply' }),
+        JSON.stringify({ source: 'USER', type: 'USER_INPUT', content: 'fix it' }),
+        JSON.stringify({ source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'calling tool', tool_calls: [{ name: 'x' }] }),
+        JSON.stringify({ source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'All done!' }),
+      ].join('\n'),
+    );
+    assert.equal(extractHookReply({ transcriptPath: transcript }), 'All done!');
+    assert.equal(extractHookReply({ terminationReason: 'USER_CANCELED', transcriptPath: transcript }), null);
+  } finally {
+    tmp.cleanup();
+  }
+});
+
+test('GET /api/fs/browse lists directories, detects project badges, filters hidden/query, and validates path', async () => {
+  const tmp = makeTempProject();
+  const root = join(tmp.base, 'fs-root');
+  mkdirSync(join(root, 'alpha-plain'), { recursive: true });
+  mkdirSync(join(root, 'zebra-agents', '.agents', 'specs'), { recursive: true });
+  mkdirSync(join(root, 'zebra-agents', '.agents', 'kanban'), { recursive: true });
+  mkdirSync(join(root, 'mid-git', '.git'), { recursive: true });
+  mkdirSync(join(root, '.hidden-dir'), { recursive: true });
+  writeFileSync(join(root, 'README.md'), 'not a directory');
+
+  const app = createBossWebApp({ bossRoot: tmp.bossRoot, port: 0, host: '127.0.0.1' });
+  const port = await app.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const res = await fetch(`${baseUrl}/api/fs/browse?path=${encodeURIComponent(root)}`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.path, realpathSync(root));
+    assert.equal(body.parent, realpathSync(tmp.base));
+    assert.ok(body.breadcrumbs.length >= 2);
+    assert.equal(body.breadcrumbs[body.breadcrumbs.length - 1].path, realpathSync(root));
+    assert.ok(body.favorites.some((f) => f.id === 'home'));
+    // Directories only, dot-dirs hidden by default, sorted .agents -> .git -> plain
+    assert.deepEqual(
+      body.entries.map((e) => e.name),
+      ['zebra-agents', 'mid-git', 'alpha-plain'],
+    );
+    assert.equal(body.entries[0].hasAgents, true);
+    assert.equal(body.entries[0].hasSpecs, true);
+    assert.equal(body.entries[0].hasKanban, true);
+    assert.equal(body.entries[0].hasGit, false);
+    assert.equal(body.entries[1].hasGit, true);
+    assert.equal(body.entries[1].hasAgents, false);
+    assert.ok(body.entries[0].updatedAt);
+
+    // showHidden=1 includes dot-dirs; query filters case-insensitively
+    const hiddenRes = await fetch(`${baseUrl}/api/fs/browse?path=${encodeURIComponent(root)}&showHidden=1`);
+    assert.equal(hiddenRes.status, 200);
+    const hiddenBody = await hiddenRes.json();
+    assert.ok(hiddenBody.entries.some((e) => e.name === '.hidden-dir'));
+
+    const qRes = await fetch(`${baseUrl}/api/fs/browse?path=${encodeURIComponent(root)}&query=ZEBRA`);
+    assert.equal(qRes.status, 200);
+    const qBody = await qRes.json();
+    assert.deepEqual(qBody.entries.map((e) => e.name), ['zebra-agents']);
+
+    // Default path (~) works
+    const homeRes = await fetch(`${baseUrl}/api/fs/browse`);
+    assert.equal(homeRes.status, 200);
+    const homeBody = await homeRes.json();
+    assert.equal(homeBody.path, realpathSync(homedir()));
+
+    // Foreign Origin is rejected on /api/fs/browse
+    const badOriginRes = await fetch(`${baseUrl}/api/fs/browse?path=${encodeURIComponent(root)}`, {
+      headers: { origin: 'https://evil.example.com' },
+    });
+    assert.equal(badOriginRes.status, 403);
+
+    // Invalid path & file path return 400 with Chinese error message
+    const badRes = await fetch(`${baseUrl}/api/fs/browse?path=${encodeURIComponent(join(root, 'nope'))}`);
+    assert.equal(badRes.status, 400);
+    assert.deepEqual((await badRes.json()).error, '目录不存在或无法访问');
+
+    const fileRes = await fetch(`${baseUrl}/api/fs/browse?path=${encodeURIComponent(join(root, 'README.md'))}`);
+    assert.equal(fileRes.status, 400);
+    assert.deepEqual((await fileRes.json()).error, '目录不存在或无法访问');
+
+    const relRes = await fetch(`${baseUrl}/api/fs/browse?path=relative/path`);
+    assert.equal(relRes.status, 400);
+    assert.deepEqual((await relRes.json()).error, '目录不存在或无法访问');
+  } finally {
+    await app.close();
+    tmp.cleanup();
+  }
+});
+
+test('boss-artifacts hook CLI fails open with {} when daemon is offline', () => {
+  const cli = resolve('dist/boss-artifacts.mjs');
+  if (!existsSync(cli)) return;
+  const stdout = execFileSync(process.execPath, [cli, 'hook', 'PreInvocation', '--harness', 'antigravity'], {
+    env: { ...process.env, BOSS_WEB_PORT: '59999', BOSS_ROOT: tmpdir() },
+    input: '{}',
+    encoding: 'utf8',
+    timeout: 5_000,
+  });
+  assert.equal(stdout.trim(), '{}');
+});

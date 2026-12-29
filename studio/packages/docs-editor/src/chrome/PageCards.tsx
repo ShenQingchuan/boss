@@ -1,0 +1,76 @@
+/**
+ * The cards at the top of the page, over the text: the tabs at the left, and at the right how the page shows (the mode,
+ * the zoom). On a phone the mode sits at the foot of the page instead, and the tabs are in PageBar.tsx.
+ */
+import { Card, ChromeDivider } from '@openartifactsai/editor-kit/react';
+import { uiText } from '@openartifactsai/ui/language';
+import { type ReactNode } from 'react';
+import { PHONE_QUERY, useMedia } from '../app/media.ts';
+import { useDocShell } from '../app/shell.ts';
+import { slotViews } from '../app/slots.ts';
+import { useDocs } from '../app/store.ts';
+import { docComments } from '../comments/store.ts';
+import { useVersionPreviewing } from '../history/store.ts';
+import { useSelbarSignals } from '../selbar/watch.ts';
+import { DocTitle } from '../topbar/DocTitle.tsx';
+import { useTopBar } from '../topbar/store.ts';
+import { Slot } from './Slot.tsx';
+
+const TABS = ['tabs-picker'];
+const MODE = 'suggest-mode';
+
+/** Over the page's top left corner, above the tabs when they show beside the text. */
+export function TabsCard(): ReactNode {
+  const phone = useMedia(PHONE_QUERY);
+  if (phone) return null;
+  return (
+    <div className="absolute left-2 top-[3px] z-30 flex max-w-[calc(100%-12rem)] empty:hidden" data-doc-page-card="tabs">
+      <Slot name="pageBar" only={TABS} />
+    </div>
+  );
+}
+
+/** Over the page's top right corner, left of the panels beside it: Editing or Suggesting, then the zoom. */
+export function ViewCard(): ReactNode {
+  const framed = useDocShell(state => state.draws.has('formats'));
+  const renaming = useTopBar(state => state.renaming);
+  const phone = useMedia(PHONE_QUERY);
+  if (phone) return null;
+  const keys = slotViews('pageBar')
+    .map(({ key }) => key)
+    .filter(key => !TABS.includes(key) && key !== MODE);
+  return (
+    <div className="absolute right-2 top-[3px] z-30 flex items-center gap-0.5 empty:hidden" data-doc-page-card="view">
+      {/* Rename from the Shell's menu edits the name here; the rest of the doc's bar is the Shell's. */}
+      {framed && renaming ? <DocTitle /> : null}
+      <Slot name="pageBar" only={[MODE]} />
+      <ChromeDivider className="first:hidden" />
+      <Slot name="pageBar" only={keys} />
+    </div>
+  );
+}
+
+/** Whether a phone's page has the mode at its foot: for someone who may edit, while nothing else takes that place. */
+export function usePhoneModeShown(): boolean {
+  const phone = useMedia(PHONE_QUERY);
+  const writable = useDocs(state => state.writable);
+  const ready = useDocs(state => state.phase.kind === 'ready');
+  const previewing = useVersionPreviewing();
+  const marking = docComments.store(state => state.on);
+  return phone && writable && ready && !previewing && !marking;
+}
+
+/** On a phone, over the page's bottom right corner, in reach of the thumb: Editing, Suggesting or Viewing. */
+export function PhoneModeCard(): ReactNode {
+  const shown = usePhoneModeShown();
+  // The toolbar for selected words takes its place.
+  const docked = useSelbarSignals(state => state.docked > 0);
+  if (!shown || docked) return null;
+  return (
+    <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-30" data-doc-page-card="mode">
+      <Card role="toolbar" aria-label={uiText('Mode')} className="p-1 [&_button]:h-9">
+        <Slot name="pageBar" only={[MODE]} />
+      </Card>
+    </div>
+  );
+}
