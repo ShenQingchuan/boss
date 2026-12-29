@@ -651,7 +651,7 @@ Boss Web、Artifacts Studio 与技能库得益于以下优秀的开源项目，�
 ## 许可
 
 本仓库自身的代码（`boss/`、`bin/`、`web/` 与 `plugins/`）以 [MIT](./LICENSE) 授权。
-`studio/` 衍生自 Open-Artifacts，保留其 [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) 许可证。
+`studio/` 衍生自 [Open Artifacts](https://github.com/openartifactsai/open-artifacts)，保留其 [Apache-2.0](./studio/LICENSE) 许可证与 [NOTICE](./studio/NOTICE) 声明。
 `registry/.synced/` 下的第三方技能保留其上游许可证，详见各技能目录。
 
 <div align="center">

@@ -1,0 +1,15 @@
+Open Artifacts
+Copyright 2026 openartifactsai
+
+This directory (`studio/`) is derived from https://github.com/openartifactsai/open-artifacts (v0.40.3),
+licensed under the Apache License, Version 2.0 (see ./LICENSE).
+It was formerly published as baoyu-design.
+
+Modifications made for Boss:
+- Pruned to retain the 5 core artifact types (`page`, `design`, `whiteboard`, `docs`, `slides`),
+  the prebuilt WebGL2/WASM canvas and export packages (`wasm-canvas`, `wasm-wb-geom`, `wasm-export`),
+  and local servers (`type-server`, `server-sdk/frame-host`).
+- Removed unused artifact types (`motion`, `sheets`, `data`, `design-system`), desktop app,
+  cloud hosts, telemetry, and non-Antigravity plugins.
+- Minor local fixes for Boss Web integration (inline ink/design-tokens decoupling, StartRow hover preview,
+  and direct editor fallback when bundled shell is omitted).
