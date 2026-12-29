@@ -103,6 +103,14 @@ export function createStudioBridge(
     post({ openArtifacts: 'goto', hash });
   };
 
+  const gotoDoc = (hash: string) => {
+    post({ openArtifacts: 'chrome_cmd', cmd: 'goto_doc', hash });
+  };
+
+  const toggleHistory = () => {
+    post({ openArtifacts: 'chrome_cmd', cmd: 'history' });
+  };
+
   const sendCommentMode = (on: boolean, anchor?: string) => {
     post({
       openArtifacts: 'chrome_cmd',
@@ -159,6 +167,7 @@ export function createStudioBridge(
     switch (msg.openArtifacts) {
       case 'shell_hello':
         sendHostHello();
+        sendChromeHello();
         break;
       case 'shell_ready':
         callbacks.onReady?.();
@@ -243,6 +252,8 @@ export function createStudioBridge(
     sendHostHello,
     sendChromeHello,
     sendGoto,
+    gotoDoc,
+    toggleHistory,
     sendCommentMode,
     sendCommentsList,
     requestExport,

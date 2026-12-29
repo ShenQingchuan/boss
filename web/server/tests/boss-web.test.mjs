@@ -646,7 +646,7 @@ test('engineering multi-doc API + Markdown Shadow DocBridge two-way sync preserv
     assert.equal(specRes.spec.docs.length, 2);
     assert.match(specRes.spec.markdown, /边缘场景记录/);
 
-    // 4. Shadow DocBridge initializes under bossRoot/.local (NOT inside projectDir), syncs edits back preserving frontmatter
+    // 4. Workspace-single Shadow DocBridge: opening Spec A and brand-new Spec B share the SAME studioId with distinct tabIds
     const openRes = await fetch(`${baseUrl}/api/workspaces/${wid}/specs/permission-export/open`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -655,13 +655,26 @@ test('engineering multi-doc API + Markdown Shadow DocBridge two-way sync preserv
     assert.equal(openRes.status, 200);
     const opened = await openRes.json();
     assert.ok(opened.studioId);
+    assert.ok(opened.tabId);
     assert.equal(opened.relPath, '.agents/specs/permission-export/README.md');
     assert.equal(existsSync(join(tmp.projectDir, '.agents', 'specs', 'permission-export', 'doc')), false);
 
-    // Simulate an edit inside the shadow doc tab and flush back to Markdown
-    const bridge = app.docBridge.lookupByStudioId(opened.studioId);
-    assert.ok(bridge);
-    const tabPath = join(bridge.bridgeDir, 'doc', 'tabs', `${bridge.primaryTabId}.json`);
+    const openResB = await fetch(`${baseUrl}/api/workspaces/${wid}/specs/plain-spec/open`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ doc: 'README.md', lang: 'zh-Hans' }),
+    });
+    assert.equal(openResB.status, 200);
+    const openedB = await openResB.json();
+    assert.equal(openedB.studioId, opened.studioId);
+    assert.notEqual(openedB.tabId, opened.tabId);
+
+    // Simulate an edit inside Spec A's tab and flush back to Markdown preserving frontmatter
+    const wsBridge = app.docBridge.lookupByStudioId(opened.studioId);
+    assert.ok(wsBridge);
+    const tabEntryA = wsBridge.tabsById.get(opened.tabId);
+    assert.ok(tabEntryA);
+    const tabPath = join(wsBridge.bridgeDir, 'doc', 'tabs', `${opened.tabId}.json`);
     const tabJson = JSON.parse(readFileSync(tabPath, 'utf8'));
     tabJson.rev += 1;
     tabJson.blocks.push({
@@ -686,7 +699,7 @@ test('engineering multi-doc API + Markdown Shadow DocBridge two-way sync preserv
       `${readmeAfter}\n外部 Agent 追加内容\n`,
       'utf8',
     );
-    const pulled = app.docBridge.syncExternalMarkdownIfChanged(bridge.absPath);
+    const pulled = app.docBridge.syncExternalMarkdownIfChanged(tabEntryA.absPath);
     assert.equal(pulled, true);
     const updatedTab = JSON.parse(readFileSync(tabPath, 'utf8'));
     assert.equal(updatedTab.rev, tabJson.rev + 1);

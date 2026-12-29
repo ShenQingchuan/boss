@@ -22,8 +22,10 @@ import { setTabsUi, getTabsUi } from '../tabs/state.ts';
 import { getTopBar, setTopBar, useTopBar } from '../topbar/store.ts';
 import { defaultPaper } from '../topbar/words.ts';
 import { editorActions } from './actions.ts';
+import { docClient } from './doc-client.ts';
 import { maybeSession } from './session.ts';
 import { getDocs, setDocs, useDocs } from './store.ts';
+import { openTab } from '../tabs/actions.ts';
 import { useVersionHistory } from '../history/store.ts';
 import { uiText } from '@openartifactsai/ui/language';
 
@@ -43,8 +45,16 @@ const PAPERS = [{ id: 'a4', label: 'A4' }, { id: 'letter', label: 'US Letter' }]
 /** Copy HTML's row on the Shell's Export page: no file, the open tab on the clipboard. */
 const COPY_FORMAT = 'copyhtml';
 
+function isBossEmbed(): boolean {
+  try {
+    return new URLSearchParams(location.search).get('boss_embed') === '1';
+  } catch {
+    return false;
+  }
+}
+
 function formats(): ChromeFormat[] {
-  const several = hasSeveralTabs();
+  const several = !isBossEmbed() && hasSeveralTabs();
   const disabled = !!getTopBar().exporting;
   const files = maybeSession() && mayExportDoc() ? Object.entries(labels) : [];
   return [
@@ -92,7 +102,19 @@ export function startDocShell(): void {
         if (command.open === false) closeCommentList();
         else setDocs({ comments: 'all' });
         break;
-      case 'goto_doc': followDocLink(command.hash); break;
+      case 'goto_doc': {
+        const raw = command.hash.replace(/^#/, '');
+        const tabId = raw.split('.')[0];
+        if (tabId && !getDocs().project?.files.some(file => file.id === tabId)) {
+          void docClient().refreshListing().then(() => {
+            if (raw.includes('.')) followDocLink(command.hash);
+            else openTab(tabId);
+          });
+        } else {
+          followDocLink(command.hash);
+        }
+        break;
+      }
       case 'rename': {
         const { request } = command;
         if (request === undefined) void renameDoc(command.title);

@@ -98,8 +98,10 @@ export async function handleStudioTypeApiRoute(
       return true;
     }
     const { workspaceId, artifact } = found;
-    // If this studio doc is a bridged Markdown file, flush latest edits to disk before waking the agent.
+    // If this studio doc is a bridged workspace doc, flush latest edits and target the active .md file.
     deps.docBridge.syncBridgeToMarkdown(id);
+    const bridgedRelPath = deps.docBridge.resolveActiveRelPath(id);
+    const wakeArtifact = bridgedRelPath ? { ...artifact, relPath: bridgedRelPath } : artifact;
     const owner = ownerFor(deps, artifact.root, workspaceId);
     const requests = Array.isArray(body.requests) ? body.requests : [];
     const threads = Array.isArray(body.threads) ? body.threads : [];
@@ -117,7 +119,7 @@ export async function handleStudioTypeApiRoute(
       if (!rawText.trim()) continue;
       const result = await deps.wake.wake({
         workspaceId,
-        artifact,
+        artifact: wakeArtifact,
         text: rawText,
         kind: 'ask',
         targetSession: owner,
@@ -137,7 +139,7 @@ export async function handleStudioTypeApiRoute(
             : JSON.stringify(item).slice(0, 1500);
       const result = await deps.wake.wake({
         workspaceId,
-        artifact,
+        artifact: wakeArtifact,
         text,
         kind: 'comment',
         targetSession: owner,

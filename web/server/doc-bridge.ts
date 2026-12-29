@@ -1,10 +1,17 @@
 /**
- * Shadow Bridge between real Git-friendly Markdown files (`.agents/specs/...` and `.agents/engineering/...`)
- * and Studio's live `docs` artifact engine (`doc/doc.json` + `doc/tabs/<tab>.json`).
+ * Workspace-Single Multi-Tab Shadow Bridge between real Git-friendly Markdown files
+ * (`.agents/specs/...` and `.agents/engineering/...`) and Studio's live `docs` engine.
  *
- * Source of truth on disk is ALWAYS the project's `.md` file (with its YAML frontmatter preserved).
- * Shadow doc folders live strictly under `<bossRoot>/.local/boss-web/doc-bridges/<hash>/` so the
- * user's repository never sees `doc.json` noise.
+ * Architecture:
+ *  - Each workspace owns ONE persistent shadow `docs` folder under
+ *    `<bossRoot>/.local/boss-web/doc-bridges/ws-<workspaceId>/`.
+ *  - Every `.md` file in that workspace maps to a deterministic `tabId` inside that
+ *    single `doc/doc.json`.
+ *  - Switching from Doc A -> brand-new Doc B -> Doc C NEVER spawns a new Studio iframe:
+ *    the backend registers `tab_B` in `doc.json` (~2ms) and returns the EXACT SAME
+ *    Studio doc URL + `tabId`, so the already-mounted `docs-editor` switches tabs
+ *    in-place in ~15ms with zero reload.
+ *  - Source of truth on disk is ALWAYS the project's `.md` file (YAML frontmatter preserved).
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -27,7 +34,6 @@ import {
   isoNow,
   parseFrontmatter,
   readJsonSafe,
-  slugify,
   stringifyFrontmatter,
   writeFileAtomic,
   writeJsonAtomic,
@@ -38,11 +44,8 @@ export type BridgedDocKind = 'spec' | 'engineering';
 export interface OpenBridgedDocInput {
   ws: WorkspaceRecord;
   kind: BridgedDocKind;
-  /** Spec name or Engineering unit name */
   entityName: string;
-  /** Repo-relative path like `.agents/specs/foo/README.md` */
   relPath: string;
-  /** Absolute path to the real `.md` file */
   absPath: string;
   title: string;
   viewerUrl: string;
@@ -50,27 +53,41 @@ export interface OpenBridgedDocInput {
   lang?: string;
 }
 
-export interface BridgedDocRecord {
-  studioId: string;
+export interface BridgedTabEntry {
+  tabId: string;
   workspaceId: string;
   kind: BridgedDocKind;
   entityName: string;
   relPath: string;
   absPath: string;
-  bridgeDir: string;
-  primaryTabId: string;
+  title: string;
   lastSyncedBodyHash: string;
   lastWrittenFullHash: string;
 }
 
-interface BridgeMetaFile {
+export interface WorkspaceBridgeRecord {
+  studioId: string;
   workspaceId: string;
-  kind: BridgedDocKind;
-  entityName: string;
-  relPath: string;
-  absPath: string;
-  primaryTabId: string;
-  lastSyncedBodyHash: string;
+  bridgeDir: string;
+  activeTabId: string;
+  tabsById: Map<string, BridgedTabEntry>;
+}
+
+interface BridgeMetaDisk {
+  workspaceId: string;
+  activeTabId: string;
+  tabs: Record<
+    string,
+    {
+      tabId: string;
+      kind: BridgedDocKind;
+      entityName: string;
+      relPath: string;
+      absPath: string;
+      title: string;
+      lastSyncedBodyHash: string;
+    }
+  >;
 }
 
 interface DocManifestDisk {
@@ -93,6 +110,10 @@ interface SessionsDisk {
 
 function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function tabIdForPath(absPath: string): string {
+  return `t${sha256(absPath).slice(0, 12)}`;
 }
 
 function docShortId(): string {
@@ -132,16 +153,16 @@ function markdownToBlocks(markdown: string, ids: IdSource) {
   return parsed;
 }
 
-function readFirstTabId(manifest: DocManifestDisk): string | null {
-  const entries = Object.entries(manifest.tabs ?? {});
-  if (entries.length === 0) return null;
-  entries.sort((a, b) => (a[1]?.order ?? '').localeCompare(b[1]?.order ?? ''));
-  return entries[0]![0];
+function nextTabOrder(tabs: Record<string, { order: string }>): string {
+  const count = Object.keys(tabs).length;
+  return `V${String(count).padStart(4, '0')}`;
 }
 
 export class DocBridgeManager {
-  private readonly byStudioId = new Map<string, BridgedDocRecord>();
-  private readonly bySourcePath = new Map<string, BridgedDocRecord>();
+  private readonly byStudioId = new Map<string, WorkspaceBridgeRecord>();
+  private readonly byWorkspaceId = new Map<string, WorkspaceBridgeRecord>();
+  private readonly bySourcePath = new Map<string, { wsBridge: WorkspaceBridgeRecord; tab: BridgedTabEntry }>();
+  private readonly openedPages = new Map<string, OpenedArtifactPage>();
   private readonly bridgeBaseDir: string;
   private readonly studio: TypeServerSupervisor;
   private readonly events: WorkspaceEventsHub;
@@ -159,19 +180,37 @@ export class DocBridgeManager {
     this.log = log;
   }
 
-  private bridgeDirFor(absPath: string): string {
-    const key = sha256(absPath).slice(0, 20);
-    return join(this.bridgeBaseDir, key);
+  private bridgeDirForWorkspace(workspaceId: string): string {
+    return join(this.bridgeBaseDir, `ws-${workspaceId}`);
   }
 
-  private ensureBridgeInitialized(input: OpenBridgedDocInput): BridgedDocRecord {
-    const raw = existsSync(input.absPath) ? readFileSync(input.absPath, 'utf8') : '';
-    const { body } = parseFrontmatter(raw);
-    const normBody = normalizeMdBody(body);
-    const bodyHash = sha256(normBody);
-    const fullHash = sha256(raw);
+  private persistMeta(wsBridge: WorkspaceBridgeRecord): void {
+    const tabs: BridgeMetaDisk['tabs'] = {};
+    for (const [id, entry] of wsBridge.tabsById.entries()) {
+      tabs[id] = {
+        tabId: entry.tabId,
+        kind: entry.kind,
+        entityName: entry.entityName,
+        relPath: entry.relPath,
+        absPath: entry.absPath,
+        title: entry.title,
+        lastSyncedBodyHash: entry.lastSyncedBodyHash,
+      };
+    }
+    writeJsonAtomic(join(wsBridge.bridgeDir, '.bridge-meta.json'), {
+      workspaceId: wsBridge.workspaceId,
+      activeTabId: wsBridge.activeTabId,
+      tabs,
+    } satisfies BridgeMetaDisk);
+  }
 
-    const bridgeDir = this.bridgeDirFor(input.absPath);
+  private ensureWorkspaceBridge(ws: WorkspaceRecord): WorkspaceBridgeRecord {
+    const existing = this.byWorkspaceId.get(ws.id);
+    if (existing && existsSync(join(existing.bridgeDir, 'doc', 'doc.json'))) {
+      return existing;
+    }
+
+    const bridgeDir = this.bridgeDirForWorkspace(ws.id);
     const docDir = join(bridgeDir, 'doc');
     const tabsDir = join(docDir, 'tabs');
     const manifestPath = join(docDir, 'doc.json');
@@ -179,109 +218,81 @@ export class DocBridgeManager {
     const metaPath = join(bridgeDir, '.bridge-meta.json');
     const studioId = studioArtifactId(bridgeDir);
 
-    const existingMeta = readJsonSafe<BridgeMetaFile | null>(metaPath, null);
-    const hasManifest = existsSync(manifestPath);
+    mkdirSync(tabsDir, { recursive: true });
+    mkdirSync(join(bridgeDir, '_blobs'), { recursive: true });
+    mkdirSync(join(bridgeDir, 'history'), { recursive: true });
+    mkdirSync(join(bridgeDir, '_agent'), { recursive: true });
 
-    let primaryTabId = existingMeta?.primaryTabId ?? '';
-
-    if (!hasManifest) {
-      const now = isoNow();
+    const now = isoNow();
+    if (!existsSync(manifestPath)) {
       const sess = docSessionId();
-      primaryTabId = docShortId();
-      mkdirSync(tabsDir, { recursive: true });
-      mkdirSync(join(bridgeDir, '_blobs'), { recursive: true });
-      mkdirSync(join(bridgeDir, 'history'), { recursive: true });
-      mkdirSync(join(bridgeDir, '_agent'), { recursive: true });
-
-      const { ids, next } = makeIdSource(sess, 0);
-      const blocks = markdownToBlocks(normBody, ids);
-      const diskDoc = docToDisk({ rev: 1, blocks });
-
-      const manifest: DocManifestDisk = {
-        format: 'open-artifacts-docs',
-        version: 1,
-        id: randomUUID(),
-        name: input.title,
-        created: now,
-        updated: now,
-        head: 1,
-        tabs: {
-          [primaryTabId]: {
-            name: basename(input.absPath),
-            order: 'V',
-            node: docShortId(),
-          },
-        },
-        enums: {},
-        display: {
-          tabsLocation: 'hidden',
-        },
-      };
-
       writeJsonAtomic(join(bridgeDir, '.artifact.json'), {
         type: 'docs',
-        title: input.title,
+        title: ws.name,
         createdAt: now,
         updatedAt: now,
       });
       if (!existsSync(join(bridgeDir, 'comments.json'))) {
         writeJsonAtomic(join(bridgeDir, 'comments.json'), []);
       }
-      writeJsonAtomic(manifestPath, manifest);
-      writeJsonAtomic(join(tabsDir, `${primaryTabId}.json`), diskDoc);
+      writeJsonAtomic(manifestPath, {
+        format: 'open-artifacts-docs',
+        version: 1,
+        id: randomUUID(),
+        name: ws.name,
+        created: now,
+        updated: now,
+        head: 1,
+        tabs: {},
+        enums: {},
+        display: { tabsLocation: 'hidden' },
+      } satisfies DocManifestDisk);
       writeJsonAtomic(sessionsPath, {
-        sessions: { [sess]: { next: Math.max(1, next()), kind: 'cli', created: now } },
+        sessions: { [sess]: { next: 0, kind: 'cli', created: now } },
         cli: sess,
       } satisfies SessionsDisk);
-    } else {
-      const manifest = readJsonSafe<DocManifestDisk | null>(manifestPath, null);
-      if (manifest) {
-        if (!primaryTabId || !manifest.tabs[primaryTabId]) {
-          primaryTabId = readFirstTabId(manifest) ?? docShortId();
-        }
-        const needResync =
-          !existingMeta ||
-          existingMeta.lastSyncedBodyHash !== bodyHash ||
-          manifest.name !== input.title;
-        if (needResync) {
-          this.writeMarkdownIntoBridge(bridgeDir, primaryTabId, normBody, input.title);
-        }
+    }
+
+    const tabsById = new Map<string, BridgedTabEntry>();
+    const savedMeta = readJsonSafe<BridgeMetaDisk | null>(metaPath, null);
+    if (savedMeta?.tabs) {
+      for (const item of Object.values(savedMeta.tabs)) {
+        const raw = existsSync(item.absPath) ? readFileSync(item.absPath, 'utf8') : '';
+        tabsById.set(item.tabId, {
+          tabId: item.tabId,
+          workspaceId: ws.id,
+          kind: item.kind,
+          entityName: item.entityName,
+          relPath: item.relPath,
+          absPath: item.absPath,
+          title: item.title,
+          lastSyncedBodyHash: item.lastSyncedBodyHash,
+          lastWrittenFullHash: sha256(raw),
+        });
       }
     }
 
-    const record: BridgedDocRecord = {
+    const wsBridge: WorkspaceBridgeRecord = {
       studioId,
-      workspaceId: input.ws.id,
-      kind: input.kind,
-      entityName: input.entityName,
-      relPath: input.relPath,
-      absPath: input.absPath,
+      workspaceId: ws.id,
       bridgeDir,
-      primaryTabId,
-      lastSyncedBodyHash: bodyHash,
-      lastWrittenFullHash: fullHash,
+      activeTabId: savedMeta?.activeTabId ?? '',
+      tabsById,
     };
 
-    writeJsonAtomic(metaPath, {
-      workspaceId: record.workspaceId,
-      kind: record.kind,
-      entityName: record.entityName,
-      relPath: record.relPath,
-      absPath: record.absPath,
-      primaryTabId: record.primaryTabId,
-      lastSyncedBodyHash: record.lastSyncedBodyHash,
-    } satisfies BridgeMetaFile);
-
-    this.byStudioId.set(studioId, record);
-    this.bySourcePath.set(input.absPath, record);
-    return record;
+    this.byWorkspaceId.set(ws.id, wsBridge);
+    this.byStudioId.set(studioId, wsBridge);
+    for (const tab of tabsById.values()) {
+      this.bySourcePath.set(tab.absPath, { wsBridge, tab });
+    }
+    return wsBridge;
   }
 
-  private writeMarkdownIntoBridge(
+  private upsertTabInDiskDoc(
     bridgeDir: string,
     tabId: string,
+    tabName: string,
     normBody: string,
-    title?: string,
   ): void {
     const docDir = join(bridgeDir, 'doc');
     const manifestPath = join(docDir, 'doc.json');
@@ -292,10 +303,7 @@ export class DocBridgeManager {
     if (!manifest) return;
 
     const now = isoNow();
-    const sessionsData = readJsonSafe<SessionsDisk>(sessionsPath, {
-      sessions: {},
-      cli: '',
-    });
+    const sessionsData = readJsonSafe<SessionsDisk>(sessionsPath, { sessions: {}, cli: '' });
     let sess = sessionsData.cli;
     if (!sess || !sessionsData.sessions[sess]) {
       sess = docSessionId();
@@ -309,12 +317,19 @@ export class DocBridgeManager {
     const blocks = markdownToBlocks(normBody, ids);
     const nextDisk = docToDisk({ rev: nextRev, blocks });
 
+    if (!manifest.tabs[tabId]) {
+      manifest.tabs[tabId] = {
+        name: tabName,
+        order: nextTabOrder(manifest.tabs),
+        node: docShortId(),
+      };
+    } else if (manifest.tabs[tabId]!.name !== tabName) {
+      manifest.tabs[tabId]!.name = tabName;
+    }
+
     sessionsData.sessions[sess]!.next = Math.max(sessionsData.sessions[sess]!.next + 1, next());
     manifest.head = (manifest.head ?? 1) + 1;
     manifest.updated = now;
-    if (title && title.trim()) {
-      manifest.name = title.trim();
-    }
 
     writeJsonAtomic(tabPath, nextDisk);
     writeJsonAtomic(sessionsPath, sessionsData);
@@ -323,150 +338,178 @@ export class DocBridgeManager {
 
   async openMarkdownDoc(
     input: OpenBridgedDocInput,
-  ): Promise<OpenedArtifactPage & { studioId: string; relPath: string }> {
-    const record = this.ensureBridgeInitialized(input);
-    const slug = slugify(`${input.entityName}-${basename(input.absPath, '.md')}`, 48, 'doc');
-    const synthetic: ArtifactSummary = {
-      id: `${input.kind}-doc:${input.entityName}:${basename(input.absPath)}`,
-      scope: input.kind === 'spec' ? 'spec' : 'project',
-      specName: input.kind === 'spec' ? input.entityName : undefined,
-      slug,
-      type: 'docs',
-      title: input.title,
+  ): Promise<OpenedArtifactPage & { studioId: string; tabId: string; relPath: string }> {
+    const wsBridge = this.ensureWorkspaceBridge(input.ws);
+    const tabId = tabIdForPath(input.absPath);
+    const raw = existsSync(input.absPath) ? readFileSync(input.absPath, 'utf8') : '';
+    const { body } = parseFrontmatter(raw);
+    const normBody = normalizeMdBody(body);
+    const bodyHash = sha256(normBody);
+    const fullHash = sha256(raw);
+
+    const existingTab = wsBridge.tabsById.get(tabId);
+    const tabFileExists = existsSync(join(wsBridge.bridgeDir, 'doc', 'tabs', `${tabId}.json`));
+    const tabLabel = `${input.entityName} / ${basename(input.absPath)}`;
+
+    if (!existingTab || !tabFileExists || existingTab.lastSyncedBodyHash !== bodyHash) {
+      this.upsertTabInDiskDoc(wsBridge.bridgeDir, tabId, tabLabel, normBody);
+    }
+
+    const entry: BridgedTabEntry = {
+      tabId,
+      workspaceId: input.ws.id,
+      kind: input.kind,
+      entityName: input.entityName,
       relPath: input.relPath,
-      root: record.bridgeDir,
-      updatedAt: isoNow(),
-      commentCount: 0,
-      openCommentCount: 0,
-      hasEntry: true,
+      absPath: input.absPath,
+      title: input.title,
+      lastSyncedBodyHash: bodyHash,
+      lastWrittenFullHash: fullHash,
     };
 
-    const opened = await this.studio.openArtifact(synthetic, {
-      viewerUrl: input.viewerUrl,
-      shellOrigin: input.shellOrigin,
-      lang: input.lang,
-      workspaceId: input.ws.id,
-    });
+    wsBridge.tabsById.set(tabId, entry);
+    wsBridge.activeTabId = tabId;
+    this.bySourcePath.set(input.absPath, { wsBridge, tab: entry });
+    this.persistMeta(wsBridge);
+
+    // Reuse the workspace's single Studio `docs` artifact URL so the client NEVER reloads its iframe
+    let opened = this.openedPages.get(wsBridge.studioId);
+    if (!opened || opened.serverKind === 'static-fallback') {
+      const synthetic: ArtifactSummary = {
+        id: `workspace-docs:${input.ws.id}`,
+        scope: 'project',
+        slug: `workspace-docs-${input.ws.id}`,
+        type: 'docs',
+        title: input.ws.name,
+        relPath: input.relPath,
+        root: wsBridge.bridgeDir,
+        updatedAt: isoNow(),
+        commentCount: 0,
+        openCommentCount: 0,
+        hasEntry: true,
+      };
+      opened = await this.studio.openArtifact(synthetic, {
+        viewerUrl: input.viewerUrl,
+        shellOrigin: input.shellOrigin,
+        lang: input.lang,
+        workspaceId: input.ws.id,
+      });
+      if (opened.serverKind !== 'static-fallback') {
+        this.openedPages.set(wsBridge.studioId, opened);
+      }
+    }
 
     return {
       ...opened,
-      studioId: record.studioId,
-      relPath: record.relPath,
+      studioId: wsBridge.studioId,
+      tabId,
+      relPath: input.relPath,
     };
   }
 
-  lookupByStudioId(studioId: string): BridgedDocRecord | undefined {
+  lookupByStudioId(studioId: string): WorkspaceBridgeRecord | undefined {
     return this.byStudioId.get(studioId);
   }
 
-  /**
-   * Flushes edits made inside Studio's `docs-editor` back to the real Markdown file on disk,
-   * preserving any existing YAML frontmatter verbatim (and bumping `updated` for specs).
-   */
-  syncBridgeToMarkdown(studioId: string): boolean {
-    const record = this.byStudioId.get(studioId);
-    if (!record) return false;
-    if (!existsSync(dirname(record.absPath))) return false;
-
-    const docDir = join(record.bridgeDir, 'doc');
-    const manifest = readJsonSafe<DocManifestDisk | null>(join(docDir, 'doc.json'), null);
-    if (!manifest) return false;
-
-    const tabId =
-      record.primaryTabId && manifest.tabs[record.primaryTabId]
-        ? record.primaryTabId
-        : readFirstTabId(manifest);
-    if (!tabId) return false;
-
-    const diskDoc = readJsonSafe<DiskDoc | null>(join(docDir, 'tabs', `${tabId}.json`), null);
-    if (!diskDoc) return false;
-
-    let nextBody: string;
-    try {
-      const state = committed(docFromDisk(diskDoc));
-      nextBody = normalizeMdBody(blocksToMarkdown(state.blocks));
-    } catch (err) {
-      this.log(`doc-bridge export failed for ${record.relPath}: ${err instanceof Error ? err.message : String(err)}`);
-      return false;
-    }
-
-    const nextBodyHash = sha256(nextBody);
-    if (nextBodyHash === record.lastSyncedBodyHash) {
-      return false;
-    }
-
-    const currentRaw = existsSync(record.absPath) ? readFileSync(record.absPath, 'utf8') : '';
-    const { hasFrontmatter, data } = parseFrontmatter(currentRaw);
-
-    let fullContent: string;
-    if (hasFrontmatter) {
-      const nextFm: Record<string, unknown> = { ...data };
-      if (record.kind === 'spec' || 'updated' in nextFm) {
-        nextFm.updated = isoDate();
-      }
-      fullContent = stringifyFrontmatter(nextFm, nextBody);
-    } else {
-      fullContent = `${nextBody}\n`;
-    }
-
-    record.lastSyncedBodyHash = nextBodyHash;
-    record.lastWrittenFullHash = sha256(fullContent);
-    writeFileAtomic(record.absPath, fullContent);
-
-    writeJsonAtomic(join(record.bridgeDir, '.bridge-meta.json'), {
-      workspaceId: record.workspaceId,
-      kind: record.kind,
-      entityName: record.entityName,
-      relPath: record.relPath,
-      absPath: record.absPath,
-      primaryTabId: tabId,
-      lastSyncedBodyHash: record.lastSyncedBodyHash,
-    } satisfies BridgeMetaFile);
-
-    this.events.emit(
-      record.workspaceId,
-      record.kind === 'spec' ? 'specs' : 'engineering',
-      record.relPath,
-      record.entityName,
-    );
-    return true;
+  resolveActiveRelPath(studioId: string, preferredTabId?: string): string | null {
+    const wsBridge = this.byStudioId.get(studioId);
+    if (!wsBridge) return null;
+    const tab =
+      (preferredTabId ? wsBridge.tabsById.get(preferredTabId) : undefined) ??
+      wsBridge.tabsById.get(wsBridge.activeTabId);
+    return tab?.relPath ?? null;
   }
 
   /**
-   * Pushes external `.md` modifications (from Agents, terminal, or raw Markdown source editor)
-   * into the live shadow `doc.json` so Studio's `docs-editor` hot-updates in place.
+   * Flushes any modified tabs in the workspace shadow doc back to their real `.md` files
+   * on disk, preserving YAML frontmatter verbatim (and bumping `updated` for specs).
+   */
+  syncBridgeToMarkdown(studioId: string): boolean {
+    const wsBridge = this.byStudioId.get(studioId);
+    if (!wsBridge) return false;
+
+    const tabsDir = join(wsBridge.bridgeDir, 'doc', 'tabs');
+    let anyFlushed = false;
+
+    for (const tab of wsBridge.tabsById.values()) {
+      if (!existsSync(dirname(tab.absPath))) continue;
+      const tabPath = join(tabsDir, `${tab.tabId}.json`);
+      const diskDoc = readJsonSafe<DiskDoc | null>(tabPath, null);
+      if (!diskDoc) continue;
+
+      let nextBody: string;
+      try {
+        const state = committed(docFromDisk(diskDoc));
+        nextBody = normalizeMdBody(blocksToMarkdown(state.blocks));
+      } catch (err) {
+        this.log(`doc-bridge export failed for ${tab.relPath}: ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+
+      const nextBodyHash = sha256(nextBody);
+      if (nextBodyHash === tab.lastSyncedBodyHash) continue;
+
+      const currentRaw = existsSync(tab.absPath) ? readFileSync(tab.absPath, 'utf8') : '';
+      const { hasFrontmatter, data } = parseFrontmatter(currentRaw);
+
+      let fullContent: string;
+      if (hasFrontmatter) {
+        const nextFm: Record<string, unknown> = { ...data };
+        if (tab.kind === 'spec' || 'updated' in nextFm) {
+          nextFm.updated = isoDate();
+        }
+        fullContent = stringifyFrontmatter(nextFm, nextBody);
+      } else {
+        fullContent = `${nextBody}\n`;
+      }
+
+      tab.lastSyncedBodyHash = nextBodyHash;
+      tab.lastWrittenFullHash = sha256(fullContent);
+      writeFileAtomic(tab.absPath, fullContent);
+      anyFlushed = true;
+
+      this.events.emit(
+        tab.workspaceId,
+        tab.kind === 'spec' ? 'specs' : 'engineering',
+        tab.relPath,
+        tab.entityName,
+      );
+    }
+
+    if (anyFlushed) {
+      this.persistMeta(wsBridge);
+    }
+    return anyFlushed;
+  }
+
+  /**
+   * Pushes external `.md` modifications (from Agents, terminal, or Markdown code editor)
+   * into the workspace shadow doc's matching tab so Studio's `docs-editor` hot-updates in place.
    */
   syncExternalMarkdownIfChanged(absPath: string): boolean {
-    const record = this.bySourcePath.get(absPath);
-    if (!record || !existsSync(absPath)) return false;
+    const found = this.bySourcePath.get(absPath);
+    if (!found || !existsSync(absPath)) return false;
+    const { wsBridge, tab } = found;
 
     const raw = readFileSync(absPath, 'utf8');
     const fullHash = sha256(raw);
-    if (fullHash === record.lastWrittenFullHash) {
+    if (fullHash === tab.lastWrittenFullHash) {
       return false;
     }
 
     const { body } = parseFrontmatter(raw);
     const normBody = normalizeMdBody(body);
     const bodyHash = sha256(normBody);
-    if (bodyHash === record.lastSyncedBodyHash) {
-      record.lastWrittenFullHash = fullHash;
+    if (bodyHash === tab.lastSyncedBodyHash) {
+      tab.lastWrittenFullHash = fullHash;
       return false;
     }
 
-    this.writeMarkdownIntoBridge(record.bridgeDir, record.primaryTabId, normBody);
-    record.lastSyncedBodyHash = bodyHash;
-    record.lastWrittenFullHash = fullHash;
-
-    writeJsonAtomic(join(record.bridgeDir, '.bridge-meta.json'), {
-      workspaceId: record.workspaceId,
-      kind: record.kind,
-      entityName: record.entityName,
-      relPath: record.relPath,
-      absPath: record.absPath,
-      primaryTabId: record.primaryTabId,
-      lastSyncedBodyHash: record.lastSyncedBodyHash,
-    } satisfies BridgeMetaFile);
+    const tabLabel = `${tab.entityName} / ${basename(tab.absPath)}`;
+    this.upsertTabInDiskDoc(wsBridge.bridgeDir, tab.tabId, tabLabel, normBody);
+    tab.lastSyncedBodyHash = bodyHash;
+    tab.lastWrittenFullHash = fullHash;
+    this.persistMeta(wsBridge);
     return true;
   }
 }

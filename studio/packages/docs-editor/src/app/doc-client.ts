@@ -113,6 +113,12 @@ export class DocClient {
     return this.open.get(id) ?? null;
   }
 
+  /** Re-reads the doc's session listing from disk so newly added tabs become immediately switchable. */
+  async refreshListing(): Promise<void> {
+    const fresh = await this.doc.session();
+    this.adopt(fresh);
+  }
+
   onShadow(listener: ShadowListener): () => void {
     this.shadowListeners.add(listener);
     return () => this.shadowListeners.delete(listener);

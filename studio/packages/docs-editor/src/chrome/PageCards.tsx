@@ -22,7 +22,8 @@ const MODE = 'suggest-mode';
 /** Over the page's top left corner, above the tabs when they show beside the text. */
 export function TabsCard(): ReactNode {
   const phone = useMedia(PHONE_QUERY);
-  if (phone) return null;
+  const bossEmbed = typeof location !== 'undefined' && new URLSearchParams(location.search).get('boss_embed') === '1';
+  if (phone || bossEmbed) return null;
   return (
     <div className="absolute left-2 top-[3px] z-30 flex max-w-[calc(100%-12rem)] empty:hidden" data-doc-page-card="tabs">
       <Slot name="pageBar" only={TABS} />

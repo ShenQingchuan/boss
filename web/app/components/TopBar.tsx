@@ -1,4 +1,5 @@
 import { Button } from '@astryxdesign/core/Button';
+import { ContextMenu } from '@astryxdesign/core/ContextMenu';
 import {
   DropdownMenu,
   DropdownMenuDivider,
@@ -16,10 +17,12 @@ import {
   CheckIcon,
   FileTextIcon,
   FolderOpenIcon,
+  HomeIcon,
   KanbanIcon,
   LanguagesIcon,
   LayersIcon,
   MoonIcon,
+  RotateCwIcon,
   SunIcon,
   WrenchIcon,
 } from './Icons.tsx';
@@ -79,23 +82,42 @@ export function TopBar({
     <TopNav
       label="Boss Web navigation"
       heading={
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          title={t('allWorkspaces')}
-          className="inline-flex items-center gap-2 rounded-[var(--radius-md)] px-2 py-1 text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-overlay-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] shrink-0"
+        <ContextMenu
+          triggerAs="span"
+          menuWidth={180}
+          size="sm"
+          label="Boss menu"
+          items={[
+            {
+              label: t('reloadPage'),
+              icon: <RotateCwIcon size={14} />,
+              onClick: () => window.location.reload(),
+            },
+            {
+              label: t('allWorkspaces'),
+              icon: <HomeIcon size={14} />,
+              onClick: () => navigate('/'),
+            },
+          ]}
         >
-          <img
-            src="/logo-64.png"
-            alt="Boss"
-            width={24}
-            height={24}
-            className="h-6 w-6 object-contain shrink-0 block"
-          />
-          <span className="text-[14px] font-semibold tracking-tight leading-none">
-            Boss
-          </span>
-        </button>
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            title={t('allWorkspaces')}
+            className="inline-flex items-center gap-2 rounded-[var(--radius-md)] px-2 py-1 text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-overlay-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] shrink-0"
+          >
+            <img
+              src="/logo-64.png"
+              alt="Boss"
+              width={24}
+              height={24}
+              className="h-6 w-6 object-contain shrink-0 block"
+            />
+            <span className="text-[14px] font-semibold tracking-tight leading-none">
+              Boss
+            </span>
+          </button>
+        </ContextMenu>
       }
       startContent={
         wid ? (

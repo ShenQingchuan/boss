@@ -104,6 +104,7 @@ export interface MarkdownDocOpenResponse {
   pageUrl?: string;
   serverKind: 'type-server' | 'frame-host' | 'static-fallback';
   studioId: string;
+  tabId: string;
   relPath: string;
   title: string;
 }
