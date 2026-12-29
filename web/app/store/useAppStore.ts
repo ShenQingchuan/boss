@@ -15,14 +15,37 @@ interface AppStore {
   theme: Theme;
   lang: Lang;
   sseStatus: SseStatus;
+  leftSidebarOpen: boolean;
+  rightRailOpen: boolean;
   toasts: ToastItem[];
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
   setLang: (lang: Lang) => void;
   toggleLang: () => void;
+  toggleLeftSidebar: () => void;
+  toggleRightRail: () => void;
   setSseStatus: (status: SseStatus) => void;
   pushToast: (message: string, tone?: ToastItem['tone']) => void;
   dismissToast: (id: number) => void;
+}
+
+function readBoolStorage(key: string, fallback: boolean): boolean {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === '0') return false;
+    if (raw === '1') return true;
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
+function writeBoolStorage(key: string, value: boolean): void {
+  try {
+    localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    // ignore
+  }
 }
 
 let toastSeq = 0;
@@ -31,6 +54,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   theme: getInitialTheme(),
   lang: getInitialLang(),
   sseStatus: 'idle',
+  leftSidebarOpen: readBoolStorage('boss-web-left-sidebar', true),
+  rightRailOpen: readBoolStorage('boss-web-right-rail', true),
   toasts: [],
   setTheme: (theme) => {
     applyTheme(theme);
@@ -53,6 +78,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
   toggleLang: () => {
     const next: Lang = get().lang === 'zh' ? 'en' : 'zh';
     get().setLang(next);
+  },
+  toggleLeftSidebar: () => {
+    const next = !get().leftSidebarOpen;
+    writeBoolStorage('boss-web-left-sidebar', next);
+    set({ leftSidebarOpen: next });
+  },
+  toggleRightRail: () => {
+    const next = !get().rightRailOpen;
+    writeBoolStorage('boss-web-right-rail', next);
+    set({ rightRailOpen: next });
   },
   setSseStatus: (sseStatus) => set({ sseStatus }),
   pushToast: (message, tone = 'info') => {

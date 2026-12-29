@@ -36,7 +36,8 @@ export function peopleHere(peers: readonly PeerView<DocsPresence>[], agent: Agen
       continue;
     }
     const who = peer.state?.who ?? peer.id;
-    if ((selfWho !== null && who === selfWho) || seen.has(who)) continue;
+    const isLocalSelf = peer.name === 'You' || peer.name === uiText('You');
+    if ((selfWho !== null && (who === selfWho || isLocalSelf)) || seen.has(who)) continue;
     seen.add(who);
     people.push({ id: peer.id, name: peer.name, kind: 'person', color: colorOf(peer), tab: peer.state?.tab ?? null, active: true });
   }

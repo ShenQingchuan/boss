@@ -17,7 +17,7 @@ import {
   type ExportFormatItem,
   type SavedState,
 } from '../components/StudioBridge.ts';
-import { ArtifactTypeIcon, ScopeBadge } from '../components/UiPrimitives.tsx';
+import { ArtifactTypeIcon, SavedStatusText, ScopeBadge } from '../components/UiPrimitives.tsx';
 import {
   ChevronRightIcon,
   DownloadIcon,
@@ -210,14 +210,6 @@ export function ArtifactHost({
         ];
 
   const displayTitle = liveTitle || opened?.artifact.title || slug;
-  const savedBadgeVariant =
-    savedState === 'unsaved'
-      ? 'error'
-      : savedState === 'saved'
-        ? 'success'
-        : savedState === 'saving' || savedState === 'reconnecting'
-          ? 'warning'
-          : 'neutral';
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
@@ -268,11 +260,8 @@ export function ArtifactHost({
             </Text>
           </div>
           {savedState ? (
-            <span className="ml-2 hidden sm:inline-flex">
-              <Badge
-                variant={savedBadgeVariant}
-                label={t(`saveState_${savedState}` as const)}
-              />
+            <span className="ml-2 hidden sm:inline-flex items-center">
+              <SavedStatusText state={savedState} />
             </span>
           ) : null}
         </div>

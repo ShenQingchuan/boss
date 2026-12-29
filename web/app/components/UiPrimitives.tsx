@@ -8,6 +8,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { Toast } from '@astryxdesign/core/Toast';
 import { Token } from '@astryxdesign/core/Token';
 import type { ArtifactScope, ArtifactType, KanbanPriority, SpecStatus } from '../../shared/types.ts';
+import type { SavedState } from './StudioBridge.ts';
 import { useAppStore, useT } from '../store/useAppStore.ts';
 import {
   FileCodeIcon,
@@ -40,15 +41,36 @@ export function SpecStatusBadge({ status, quiet = false }: { status: SpecStatus;
   const label = t(`status_${status}` as const);
   if (quiet) {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 leading-none">
         <StatusDot variant={SPEC_STATUS_DOT[status] ?? 'neutral'} label={label} />
-        <Text type="supporting" size="xsm" color="secondary">
+        <span className="text-[11.5px] leading-none text-[var(--color-text-secondary)]">
           {label}
-        </Text>
+        </span>
       </span>
     );
   }
   return <Badge label={label} variant={SPEC_STATUS_VARIANT[status] ?? 'neutral'} />;
+}
+
+export function SavedStatusText({ state }: { state: SavedState }) {
+  const t = useT();
+  const label = t(`saveState_${state}` as const);
+  const dotClass =
+    state === 'unsaved'
+      ? 'bg-amber-500/80'
+      : state === 'saving' || state === 'reconnecting'
+        ? 'bg-[var(--color-text-secondary)] animate-pulse'
+        : 'bg-[var(--color-text-secondary)]/55';
+  const textClass =
+    state === 'unsaved'
+      ? 'text-amber-600 dark:text-amber-400'
+      : 'text-[var(--color-text-secondary)]';
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-[12px] leading-none whitespace-nowrap select-none ${textClass}`}>
+      <span className={`inline-block h-1.5 w-1.5 rounded-full shrink-0 ${dotClass}`} />
+      <span>{label}</span>
+    </span>
+  );
 }
 
 export function PriorityBadge({ priority }: { priority: KanbanPriority }) {

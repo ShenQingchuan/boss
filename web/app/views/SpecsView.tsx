@@ -37,6 +37,7 @@ export function SpecsView({
 }) {
   const t = useT();
   const pushToast = useAppStore((s) => s.pushToast);
+  const leftSidebarOpen = useAppStore((s) => s.leftSidebarOpen);
 
   const [specs, setSpecs] = useState<SpecListItem[]>([]);
   const [detail, setDetail] = useState<SpecDetail | null>(null);
@@ -147,8 +148,20 @@ export function SpecsView({
 
   return (
     <div className="flex-1 flex min-h-0 overflow-hidden bg-[var(--color-background-surface)]">
-      {/* Left Spec List */}
-      <aside className="w-[290px] shrink-0 border-r border-[var(--color-border)] bg-[var(--color-background-surface)] flex flex-col min-h-0">
+      {/* Collapsible Left Spec List */}
+      <aside
+        aria-hidden={!leftSidebarOpen}
+        className={`bw-sidebar-shell border-r bg-[var(--color-background-surface)] flex flex-col min-h-0 ${
+          leftSidebarOpen
+            ? 'w-[290px] opacity-100 border-[var(--color-border)]'
+            : 'w-0 opacity-0 border-transparent pointer-events-none'
+        }`}
+      >
+        <div
+          className={`bw-sidebar-inner w-[290px] flex-1 flex flex-col min-h-0 ${
+            leftSidebarOpen ? 'translate-x-0' : '-translate-x-3'
+          }`}
+        >
         <div className="p-3.5 border-b border-[var(--color-border)] space-y-2.5">
           <TextInput
             type="search"
@@ -213,22 +226,22 @@ export function SpecsView({
                     className="bw-list-row w-full text-left rounded-[var(--radius-md)] px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono truncate text-[var(--color-text-secondary)]">
+                      <span className="text-[11px] font-mono leading-none truncate text-[var(--color-text-secondary)]">
                         {s.name}
                       </span>
                       <SpecStatusBadge status={s.frontmatter.status} quiet />
                     </div>
-                    <div className="mt-1 truncate text-[13.5px] font-medium text-[var(--color-text-primary)]">
+                    <div className="mt-1.5 truncate text-[13.5px] font-medium leading-snug text-[var(--color-text-primary)]">
                       {s.frontmatter.title}
                     </div>
-                    <div className="flex items-center gap-3 mt-1.5 text-[11px] text-[var(--color-text-secondary)] bw-tabular">
+                    <div className="flex items-center gap-3 mt-1.5 text-[11px] leading-none text-[var(--color-text-secondary)] bw-tabular">
                       <span className="inline-flex items-center gap-1">
                         <LayersIcon size={12} />
-                        {s.specArtifacts}
+                        <span>{s.specArtifacts}</span>
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <KanbanIcon size={12} />
-                        {s.kanbanCards}
+                        <span>{s.kanbanCards}</span>
                       </span>
                       <span className="ml-auto">{s.frontmatter.updated}</span>
                     </div>
@@ -237,6 +250,7 @@ export function SpecsView({
               })}
             </div>
           )}
+        </div>
         </div>
       </aside>
 

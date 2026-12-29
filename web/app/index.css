@@ -243,4 +243,37 @@
     font-size: 12.5px;
     line-height: 1.6;
   }
+
+  /* Optical centering for Kubai icons across CJK/Latin flex rows */
+  .kubai-icon {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .kubai-icon:not(.kubai-line) {
+    transform: translateY(-0.5px);
+  }
+
+  /* Smooth collapsible sidebars (fixed inner width prevents content reflow during motion) */
+  .bw-sidebar-shell {
+    overflow: hidden;
+    flex-shrink: 0;
+    transition:
+      width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease,
+      border-color 200ms ease;
+    will-change: width, opacity;
+  }
+
+  .bw-sidebar-inner {
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bw-sidebar-shell,
+    .bw-sidebar-inner {
+      transition: none;
+    }
+  }
 }

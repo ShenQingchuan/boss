@@ -51,6 +51,10 @@ import {
   ChevronRight as KbLineChevronRight,
   Download as KbLineDownload,
   ExternalLink as KbLineExternalLink,
+  PanelLeftClose as KbLinePanelLeftClose,
+  PanelLeftOpen as KbLinePanelLeftOpen,
+  PanelRightClose as KbLinePanelRightClose,
+  PanelRightOpen as KbLinePanelRightOpen,
   Plus as KbLinePlus,
   RotateCcw as KbLineRotateCcw,
   RotateCw as KbLineRotateCw,
@@ -111,6 +115,10 @@ export const MessageSquareIcon = wrapLayered(KbMessageSquare);
 export const MonitorIcon = wrapLayered(KbMonitor);
 export const MoonIcon = wrapLayered(KbMoon);
 export const PaletteIcon = wrapLayered(KbPalette);
+export const PanelLeftCloseIcon = wrapLine(KbLinePanelLeftClose);
+export const PanelLeftOpenIcon = wrapLine(KbLinePanelLeftOpen);
+export const PanelRightCloseIcon = wrapLine(KbLinePanelRightClose);
+export const PanelRightOpenIcon = wrapLine(KbLinePanelRightOpen);
 export const PenToolIcon = wrapLayered(KbPenTool);
 export const PencilLineIcon = wrapLayered(KbPencil);
 export const PlusIcon = wrapLine(KbLinePlus, 'none');

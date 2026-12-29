@@ -21,6 +21,15 @@ export function App() {
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
 
+  // Remember last visited spec/engineering selection per workspace so keep-alive views resume seamlessly
+  const [mountedViews, setMountedViews] = useState<{ wid: string; specs: boolean; engineering: boolean }>({
+    wid: '',
+    specs: false,
+    engineering: false,
+  });
+  const [lastSpec, setLastSpec] = useState<{ wid: string; specName?: string; doc?: string }>({ wid: '' });
+  const [lastEng, setLastEng] = useState<{ wid: string; unit?: string; doc?: string }>({ wid: '' });
+
   const theme = useAppStore((s) => s.theme);
   const setSseStatus = useAppStore((s) => s.setSseStatus);
 
@@ -50,6 +59,26 @@ export function App() {
 
   useEffect(() => {
     if (!activeWid) {
+      setMountedViews({ wid: '', specs: false, engineering: false });
+      return;
+    }
+    setMountedViews((prev) => {
+      const base = prev.wid === activeWid ? prev : { wid: activeWid, specs: false, engineering: false };
+      return {
+        wid: activeWid,
+        specs: base.specs || route.view === 'specs',
+        engineering: base.engineering || route.view === 'engineering',
+      };
+    });
+    if (route.view === 'specs') {
+      setLastSpec({ wid: activeWid, specName: route.specName, doc: route.doc });
+    } else if (route.view === 'engineering') {
+      setLastEng({ wid: activeWid, unit: route.unit, doc: route.doc });
+    }
+  }, [activeWid, route]);
+
+  useEffect(() => {
+    if (!activeWid) {
       setSseStatus('idle');
       return;
     }
@@ -58,7 +87,7 @@ export function App() {
       (ev) => {
         if (ev.type === 'connected') return;
         setRefreshToken((n) => n + 1);
-        if (ev.type === 'specs' || ev.type === 'kanban' || ev.type === 'artifacts') {
+        if (ev.type === 'specs' || ev.type === 'kanban' || ev.type === 'artifacts' || ev.type === 'engineering') {
           void refreshWorkspaces();
         }
       },
@@ -69,6 +98,9 @@ export function App() {
       setSseStatus('idle');
     };
   }, [activeWid, setSseStatus, refreshWorkspaces]);
+
+  const showSpecs = Boolean(activeWid && mountedViews.wid === activeWid && mountedViews.specs);
+  const showEngineering = Boolean(activeWid && mountedViews.wid === activeWid && mountedViews.engineering);
 
   return (
     <Theme theme={neutralTheme} mode={theme}>
@@ -91,37 +123,79 @@ export function App() {
               loading={loadingWorkspaces}
               onRefresh={refreshWorkspaces}
             />
-          ) : route.view === 'specs' ? (
-            <SpecsView
-              wid={route.wid}
-              selectedSpecName={route.specName}
-              selectedDoc={route.doc}
-              refreshToken={refreshToken}
-            />
-          ) : route.view === 'engineering' ? (
-            <EngineeringView
-              wid={route.wid}
-              selectedUnit={route.unit}
-              selectedDoc={route.doc}
-              refreshToken={refreshToken}
-            />
-          ) : route.view === 'kanban' ? (
-            <KanbanView
-              wid={route.wid}
-              selectedCardId={route.cardId}
-              refreshToken={refreshToken}
-            />
-          ) : route.view === 'artifacts' ? (
-            <ArtifactsGallery wid={route.wid} refreshToken={refreshToken} />
           ) : (
-            <ArtifactHost
-              wid={route.wid}
-              workspaceName={activeWorkspace?.name ?? route.wid}
-              scope={route.scope}
-              slug={route.slug}
-              specName={route.scope === 'spec' ? route.specName : undefined}
-              refreshToken={refreshToken}
-            />
+            <>
+              {showSpecs && activeWid ? (
+                <div
+                  key={`specs:${activeWid}`}
+                  className={route.view === 'specs' ? 'flex-1 flex min-h-0 overflow-hidden' : 'hidden'}
+                >
+                  <SpecsView
+                    wid={activeWid}
+                    selectedSpecName={
+                      route.view === 'specs'
+                        ? route.specName
+                        : lastSpec.wid === activeWid
+                          ? lastSpec.specName
+                          : undefined
+                    }
+                    selectedDoc={
+                      route.view === 'specs'
+                        ? route.doc
+                        : lastSpec.wid === activeWid
+                          ? lastSpec.doc
+                          : undefined
+                    }
+                    refreshToken={refreshToken}
+                  />
+                </div>
+              ) : null}
+
+              {showEngineering && activeWid ? (
+                <div
+                  key={`eng:${activeWid}`}
+                  className={route.view === 'engineering' ? 'flex-1 flex min-h-0 overflow-hidden' : 'hidden'}
+                >
+                  <EngineeringView
+                    wid={activeWid}
+                    selectedUnit={
+                      route.view === 'engineering'
+                        ? route.unit
+                        : lastEng.wid === activeWid
+                          ? lastEng.unit
+                          : undefined
+                    }
+                    selectedDoc={
+                      route.view === 'engineering'
+                        ? route.doc
+                        : lastEng.wid === activeWid
+                          ? lastEng.doc
+                          : undefined
+                    }
+                    refreshToken={refreshToken}
+                  />
+                </div>
+              ) : null}
+
+              {route.view === 'kanban' ? (
+                <KanbanView
+                  wid={route.wid}
+                  selectedCardId={route.cardId}
+                  refreshToken={refreshToken}
+                />
+              ) : route.view === 'artifacts' ? (
+                <ArtifactsGallery wid={route.wid} refreshToken={refreshToken} />
+              ) : route.view === 'artifact-host' ? (
+                <ArtifactHost
+                  wid={route.wid}
+                  workspaceName={activeWorkspace?.name ?? route.wid}
+                  scope={route.scope}
+                  slug={route.slug}
+                  specName={route.scope === 'spec' ? route.specName : undefined}
+                  refreshToken={refreshToken}
+                />
+              ) : null}
+            </>
           )}
         </div>
         <ToastHost />
