@@ -39,7 +39,7 @@ const ZH = {
   finderMetaSignals: '项目结构',
 
   navSpecs: '规格',
-  navEngineering: '工程',
+  navEngineering: '方案',
   navArtifacts: '制品',
   navKanban: '看板',
 
@@ -87,10 +87,10 @@ const ZH = {
   unitDocs: '文档目录',
   linkedSpecs: '关联规格',
   noLinkedSpecs: '暂无关联规格',
-  engineeringTitle: '工程文档',
-  searchEngineering: '搜索工程单元或文档…',
-  noEngineeringTitle: '没有找到工程文档',
-  noEngineeringDesc: '在 .agents/engineering/<unit>/README.md 下创建工程文档后会自动出现在这里。',
+  engineeringTitle: '技术方案',
+  searchEngineering: '搜索方案或文档…',
+  noEngineeringTitle: '没有找到方案文档',
+  noEngineeringDesc: '在 .agents/engineering/<unit>/README.md 下创建方案文档后会自动出现在这里。',
   docsCount: '篇文档',
   owner: '负责人',
   updated: '更新于',
@@ -100,10 +100,10 @@ const ZH = {
   specArtifacts: '关联规格制品',
   newSpecArtifact: '新建规格制品',
   linkedKanban: '关联看板卡片',
-  linkedEngineering: '关联工程单元',
+  linkedEngineering: '关联方案',
   noSpecArtifacts: '此规格下还没有制品',
   noLinkedCards: '暂无关联卡片',
-  noLinkedEngineering: '暂无关联工程单元',
+  noLinkedEngineering: '暂无关联方案',
   acceptanceCriteria: '验收标准',
 
   // Kanban
