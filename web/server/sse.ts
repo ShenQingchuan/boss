@@ -8,10 +8,17 @@ import type { WorkspaceEvent, WorkspaceEventType } from '@shared/types';
 
 const DEBOUNCE_MS = 180;
 
+export type FsChangeListener = (workspaceId: string, projectDir: string, relPath: string) => void;
+
 export class WorkspaceEventsHub {
   private readonly clients = new Map<string, Set<ServerResponse>>();
   private readonly watchers = new Map<string, FSWatcher>();
   private readonly debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly onFsChange?: FsChangeListener;
+
+  constructor(onFsChange?: FsChangeListener) {
+    this.onFsChange = onFsChange;
+  }
 
   subscribe(workspaceId: string, projectDir: string, res: ServerResponse): void {
     res.writeHead(200, {
@@ -100,6 +107,7 @@ export class WorkspaceEventsHub {
           key,
           setTimeout(() => {
             this.debounceTimers.delete(key);
+            this.onFsChange?.(workspaceId, projectDir, rel);
             this.emit(workspaceId, type, rel);
           }, DEBOUNCE_MS),
         );

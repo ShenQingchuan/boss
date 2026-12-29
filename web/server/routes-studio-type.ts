@@ -98,6 +98,8 @@ export async function handleStudioTypeApiRoute(
       return true;
     }
     const { workspaceId, artifact } = found;
+    // If this studio doc is a bridged Markdown file, flush latest edits to disk before waking the agent.
+    deps.docBridge.syncBridgeToMarkdown(id);
     const owner = ownerFor(deps, artifact.root, workspaceId);
     const requests = Array.isArray(body.requests) ? body.requests : [];
     const threads = Array.isArray(body.threads) ? body.threads : [];
@@ -158,8 +160,9 @@ export async function handleStudioTypeApiRoute(
   if (route === 'touch' && method === 'POST') {
     const body = await readBodyJson(req);
     const id = typeof body.id === 'string' ? body.id : '';
+    const bridged = deps.docBridge.syncBridgeToMarkdown(id);
     const found = deps.studio.lookupArtifact(id);
-    if (found) {
+    if (found && !bridged) {
       deps.events.emit(found.workspaceId, 'artifacts', found.artifact.relPath, found.artifact.id);
     }
     sendJson(res, 200, { ok: true });

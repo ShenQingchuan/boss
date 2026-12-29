@@ -10,12 +10,13 @@ import { TopBar } from './components/TopBar.tsx';
 import { ToastHost } from './components/UiPrimitives.tsx';
 import { WorkspaceSwitcher } from './views/WorkspaceSwitcher.tsx';
 import { SpecsView } from './views/SpecsView.tsx';
+import { EngineeringView } from './views/EngineeringView.tsx';
 import { KanbanView } from './views/KanbanView.tsx';
 import { ArtifactsGallery } from './views/ArtifactsGallery.tsx';
 import { ArtifactHost } from './views/ArtifactHost.tsx';
 
 export function App() {
-  const [route, setRoute] = useState<RouteMatch>(() => parseRoute(location.pathname));
+  const [route, setRoute] = useState<RouteMatch>(() => parseRoute(location.pathname, location.search));
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
@@ -24,7 +25,7 @@ export function App() {
   const setSseStatus = useAppStore((s) => s.setSseStatus);
 
   useEffect(() => {
-    const onPop = () => setRoute(parseRoute(location.pathname));
+    const onPop = () => setRoute(parseRoute(location.pathname, location.search));
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -94,6 +95,14 @@ export function App() {
             <SpecsView
               wid={route.wid}
               selectedSpecName={route.specName}
+              selectedDoc={route.doc}
+              refreshToken={refreshToken}
+            />
+          ) : route.view === 'engineering' ? (
+            <EngineeringView
+              wid={route.wid}
+              selectedUnit={route.unit}
+              selectedDoc={route.doc}
               refreshToken={refreshToken}
             />
           ) : route.view === 'kanban' ? (

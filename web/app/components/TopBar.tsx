@@ -21,6 +21,7 @@ import {
   LayersIcon,
   MoonIcon,
   SunIcon,
+  WrenchIcon,
 } from './Icons.tsx';
 
 function getParentFolderName(dir: string): string {
@@ -52,11 +53,13 @@ export function TopBar({
   const activeTab =
     route.view === 'specs'
       ? 'specs'
-      : route.view === 'kanban'
-        ? 'kanban'
-        : route.view === 'artifacts' || route.view === 'artifact-host'
-          ? 'artifacts'
-          : 'specs';
+      : route.view === 'engineering'
+        ? 'engineering'
+        : route.view === 'kanban'
+          ? 'kanban'
+          : route.view === 'artifacts' || route.view === 'artifact-host'
+            ? 'artifacts'
+            : 'specs';
 
   const wid = route.view === 'home' ? undefined : route.wid;
   const sseVariant =
@@ -151,13 +154,18 @@ export function TopBar({
             size="sm"
             value={activeTab}
             onChange={(next) =>
-              navigate(workspaceHref(wid, next as 'specs' | 'artifacts' | 'kanban'))
+              navigate(workspaceHref(wid, next as 'specs' | 'engineering' | 'artifacts' | 'kanban'))
             }
           >
             <Tab
               value="specs"
               label={t('navSpecs')}
               icon={<FileTextIcon size={15} />}
+            />
+            <Tab
+              value="engineering"
+              label={t('navEngineering')}
+              icon={<WrenchIcon size={15} />}
             />
             <Tab
               value="artifacts"

@@ -569,3 +569,119 @@ test('boss-artifacts hook CLI fails open with {} when daemon is offline', () => 
   });
   assert.equal(stdout.trim(), '{}');
 });
+
+test('engineering multi-doc API + Markdown Shadow DocBridge two-way sync preserves frontmatter', async () => {
+  const tmp = makeTempProject();
+  // Add a nested ADR doc under engineering unit and a secondary doc under spec
+  mkdirSync(join(tmp.projectDir, '.agents', 'engineering', 'export-svc', 'adr'), { recursive: true });
+  writeFileSync(
+    join(tmp.projectDir, '.agents', 'engineering', 'export-svc', 'adr', '001-streaming.md'),
+    '# ADR-001 流式导出\n\n采用分块流式写入避免 OOM。\n',
+    'utf8',
+  );
+  writeFileSync(
+    join(tmp.projectDir, '.agents', 'specs', 'permission-export', 'notes.md'),
+    '# 补充说明\n\n边缘场景记录。\n',
+    'utf8',
+  );
+
+  const app = createBossWebApp({ bossRoot: tmp.bossRoot, port: 0, host: '127.0.0.1' });
+  const port = await app.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const reg = await fetch(`${baseUrl}/api/workspaces/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ projectDir: tmp.projectDir }),
+    });
+    const { workspace } = await reg.json();
+    const wid = workspace.id;
+
+    // 1. Engineering list includes docCount & nested docs
+    const engList = await (await fetch(`${baseUrl}/api/workspaces/${wid}/engineering`)).json();
+    assert.equal(engList.units.length, 1);
+    assert.equal(engList.units[0].docCount, 2);
+    assert.deepEqual(
+      engList.units[0].docs.map((d) => d.relPath),
+      ['README.md', 'adr/001-streaming.md'],
+    );
+
+    // 2. GET & PUT nested engineering doc
+    const adrDetail = await (
+      await fetch(`${baseUrl}/api/workspaces/${wid}/engineering/export-svc?doc=adr/001-streaming.md`)
+    ).json();
+    assert.equal(adrDetail.activeDoc, 'adr/001-streaming.md');
+    assert.match(adrDetail.markdown, /分块流式写入/);
+
+    const adrPut = await fetch(`${baseUrl}/api/workspaces/${wid}/engineering/export-svc`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        doc: 'adr/001-streaming.md',
+        markdown: '# ADR-001 流式导出\n\n已升级为背压控制。',
+      }),
+    });
+    assert.equal(adrPut.status, 200);
+    assert.match(
+      readFileSync(join(tmp.projectDir, '.agents', 'engineering', 'export-svc', 'adr', '001-streaming.md'), 'utf8'),
+      /背压控制/,
+    );
+
+    // 3. Spec detail exposes multi-doc list
+    const specRes = await (
+      await fetch(`${baseUrl}/api/workspaces/${wid}/specs/permission-export?doc=notes.md`)
+    ).json();
+    assert.equal(specRes.spec.activeDoc, 'notes.md');
+    assert.equal(specRes.spec.docs.length, 2);
+    assert.match(specRes.spec.markdown, /边缘场景记录/);
+
+    // 4. Shadow DocBridge initializes under bossRoot/.local (NOT inside projectDir), syncs edits back preserving frontmatter
+    const openRes = await fetch(`${baseUrl}/api/workspaces/${wid}/specs/permission-export/open`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ doc: 'README.md', lang: 'zh-Hans' }),
+    });
+    assert.equal(openRes.status, 200);
+    const opened = await openRes.json();
+    assert.ok(opened.studioId);
+    assert.equal(opened.relPath, '.agents/specs/permission-export/README.md');
+    assert.equal(existsSync(join(tmp.projectDir, '.agents', 'specs', 'permission-export', 'doc')), false);
+
+    // Simulate an edit inside the shadow doc tab and flush back to Markdown
+    const bridge = app.docBridge.lookupByStudioId(opened.studioId);
+    assert.ok(bridge);
+    const tabPath = join(bridge.bridgeDir, 'doc', 'tabs', `${bridge.primaryTabId}.json`);
+    const tabJson = JSON.parse(readFileSync(tabPath, 'utf8'));
+    tabJson.rev += 1;
+    tabJson.blocks.push({
+      id: 'testedit.99',
+      type: 'paragraph',
+      inline: [{ id: 'testedit.100', text: '桥接写回验证段落' }],
+    });
+    writeFileSync(tabPath, JSON.stringify(tabJson, null, 2), 'utf8');
+
+    const flushed = app.docBridge.syncBridgeToMarkdown(opened.studioId);
+    assert.equal(flushed, true);
+    const readmeAfter = readFileSync(
+      join(tmp.projectDir, '.agents', 'specs', 'permission-export', 'README.md'),
+      'utf8',
+    );
+    assert.match(readmeAfter, /^---\n[\s\S]*status: approved[\s\S]*---/);
+    assert.match(readmeAfter, /桥接写回验证段落/);
+
+    // Simulate an external Agent edit on disk -> syncExternalMarkdownIfChanged updates shadow tab rev
+    writeFileSync(
+      join(tmp.projectDir, '.agents', 'specs', 'permission-export', 'README.md'),
+      `${readmeAfter}\n外部 Agent 追加内容\n`,
+      'utf8',
+    );
+    const pulled = app.docBridge.syncExternalMarkdownIfChanged(bridge.absPath);
+    assert.equal(pulled, true);
+    const updatedTab = JSON.parse(readFileSync(tabPath, 'utf8'));
+    assert.equal(updatedTab.rev, tabJson.rev + 1);
+  } finally {
+    await app.close();
+    tmp.cleanup();
+  }
+});

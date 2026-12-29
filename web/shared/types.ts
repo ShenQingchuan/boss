@@ -83,6 +83,22 @@ export interface SpecAcceptanceItem {
   checked: boolean;
 }
 
+export interface DocFileItem {
+  /** Path relative to the spec or engineering unit folder, e.g. `README.md` or `adr/001.md` */
+  relPath: string;
+  title: string;
+  updatedAt: string;
+}
+
+export interface MarkdownDocOpenResponse {
+  url: string;
+  pageUrl?: string;
+  serverKind: 'type-server' | 'frame-host' | 'static-fallback';
+  studioId: string;
+  relPath: string;
+  title: string;
+}
+
 export interface EngineeringUnitSummary {
   unit: string;
   title: string;
@@ -90,13 +106,23 @@ export interface EngineeringUnitSummary {
   relatedSpecs: string[];
   relatedCards: string[];
   path: string;
+  updatedAt: string;
+  docCount: number;
+  docs: DocFileItem[];
 }
 
 export interface EngineeringUnitDetail extends EngineeringUnitSummary {
+  activeDoc: string;
+  activeDocPath: string;
+  activeDocTitle: string;
   markdown: string;
 }
 
 export interface SpecDetail extends Omit<SpecListItem, 'kanbanCards' | 'engineeringUnits'> {
+  activeDoc: string;
+  activeDocPath: string;
+  activeDocTitle: string;
+  docs: DocFileItem[];
   markdown: string;
   summary: string;
   acceptance: SpecAcceptanceItem[];

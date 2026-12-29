@@ -8,6 +8,7 @@ import { readOwnerSession } from './comments.ts';
 import { isNudgeReady } from './antigravity/nudge.ts';
 import { getAntigravitySessionInfo } from './antigravity/session-info.ts';
 import { UNOWNED_KEY, sessionKeyOf } from './inbox.ts';
+import type { DocBridgeManager } from './doc-bridge.ts';
 import type { WorkspaceEventsHub } from './sse.ts';
 import type { TypeServerSupervisor } from './type-servers.ts';
 import type { WakeRouter } from './wake-router.ts';
@@ -24,6 +25,7 @@ export interface ApiDeps {
   registry: WorkspaceRegistry;
   events: WorkspaceEventsHub;
   studio: TypeServerSupervisor;
+  docBridge: DocBridgeManager;
   wake: WakeRouter;
   sessionBindings: Map<string, SessionRef & { workspaceIds: string[] }>;
 }

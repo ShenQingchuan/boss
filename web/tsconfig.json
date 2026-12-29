@@ -1,9 +1,9 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "strict": true,
     "skipLibCheck": true,
@@ -14,7 +14,11 @@
     "resolveJsonModule": true,
     "baseUrl": ".",
     "paths": {
-      "@shared/*": ["shared/*"]
+      "@shared/*": ["shared/*"],
+      "@openartifactsai/docs-core": ["../studio/packages/docs-core/src/index.ts"],
+      "@openartifactsai/live-store": ["../studio/packages/live-store/src/index.ts"],
+      "@openartifactsai/protocol/send": ["../studio/packages/protocol/src/send.ts"],
+      "@openartifactsai/protocol/video-links": ["../studio/packages/protocol/src/video-links.ts"]
     }
   },
   "include": ["shared/**/*.ts", "server/**/*.ts", "cli/**/*.ts", "app/**/*.ts", "app/**/*.tsx", "vite.config.ts"]

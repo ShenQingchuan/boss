@@ -12,6 +12,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(root, 'dist');
 mkdirSync(distDir, { recursive: true });
 
+const studioPackages = resolve(root, '..', 'studio', 'packages');
+
 const common = {
   bundle: true,
   platform: 'node',
@@ -19,6 +21,12 @@ const common = {
   format: 'esm',
   sourcemap: false,
   logLevel: 'info',
+  alias: {
+    '@openartifactsai/docs-core': join(studioPackages, 'docs-core', 'src', 'index.ts'),
+    '@openartifactsai/live-store': join(studioPackages, 'live-store', 'src', 'index.ts'),
+    '@openartifactsai/protocol/send': join(studioPackages, 'protocol', 'src', 'send.ts'),
+    '@openartifactsai/protocol/video-links': join(studioPackages, 'protocol', 'src', 'video-links.ts'),
+  },
   banner: {
     js: "import { createRequire as __bossCreateRequire } from 'node:module'; const require = __bossCreateRequire(import.meta.url);",
   },

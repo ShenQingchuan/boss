@@ -9,6 +9,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import type { SessionRef } from '@shared/types';
+import { DocBridgeManager } from './doc-bridge.ts';
 import { SessionInbox } from './inbox.ts';
 import { handleMcpRequest } from './mcp-server.ts';
 import { handleApiRequest, type ApiDeps } from './routes-api.ts';
@@ -38,6 +39,7 @@ export interface BossWebApp {
   events: WorkspaceEventsHub;
   wake: WakeRouter;
   studio: TypeServerSupervisor;
+  docBridge: DocBridgeManager;
   start(): Promise<number>;
   close(): Promise<void>;
 }
@@ -52,11 +54,19 @@ export function createBossWebApp(options: BossWebServerOptions): BossWebApp {
   const spaDir = options.spaDir ?? join(options.bossRoot, 'web', 'dist', 'app');
 
   const registry = new WorkspaceRegistry(options.bossRoot);
-  const events = new WorkspaceEventsHub();
+  let docBridgeRef: DocBridgeManager | null = null;
+  const events = new WorkspaceEventsHub((_wid, projectDir, rel) => {
+    const norm = rel.replace(/\\/g, '/');
+    if (norm.endsWith('.md') && (norm.startsWith('specs/') || norm.startsWith('engineering/'))) {
+      docBridgeRef?.syncExternalMarkdownIfChanged(join(projectDir, '.agents', norm));
+    }
+  });
   const inbox = new SessionInbox(options.bossRoot);
   const wake = new WakeRouter(inbox, log, options.nudgeOpts);
   const daemonUrl = () => `http://${host === '::1' ? '[::1]' : host}:${boundPort}`;
   const studio = new TypeServerSupervisor(options.bossRoot, daemonUrl, log);
+  const docBridge = new DocBridgeManager(options.bossRoot, studio, events, log);
+  docBridgeRef = docBridge;
   const sessionBindings = new Map<string, SessionRef & { workspaceIds: string[] }>();
 
   const deps: ApiDeps = {
@@ -69,6 +79,7 @@ export function createBossWebApp(options: BossWebServerOptions): BossWebApp {
     registry,
     events,
     studio,
+    docBridge,
     wake,
     sessionBindings,
   };
@@ -158,6 +169,7 @@ export function createBossWebApp(options: BossWebServerOptions): BossWebApp {
     events,
     wake,
     studio,
+    docBridge,
     start(): Promise<number> {
       return new Promise((resolve, reject) => {
         server.once('error', reject);

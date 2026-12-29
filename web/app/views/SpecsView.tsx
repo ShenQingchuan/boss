@@ -27,10 +27,12 @@ import { SpecDetailPane } from './SpecDetailPane.tsx';
 export function SpecsView({
   wid,
   selectedSpecName,
+  selectedDoc,
   refreshToken,
 }: {
   wid: string;
   selectedSpecName?: string;
+  selectedDoc?: string;
   refreshToken: number;
 }) {
   const t = useT();
@@ -67,18 +69,20 @@ export function SpecsView({
 
   const activeName = selectedSpecName ?? specs[0]?.name;
 
+  const activeDoc = selectedDoc || 'README.md';
+
   const loadDetail = useCallback(async () => {
     if (!activeName) {
       setDetail(null);
       return;
     }
     try {
-      const res = await api.getSpec(wid, activeName);
+      const res = await api.getSpec(wid, activeName, activeDoc);
       setDetail(res.spec);
     } catch {
       setDetail(null);
     }
-  }, [wid, activeName]);
+  }, [wid, activeName, activeDoc]);
 
   useEffect(() => {
     void loadDetail();
@@ -245,6 +249,7 @@ export function SpecsView({
             setDetail(next);
             void loadList();
           }}
+          onSelectDoc={(docRel) => navigate(specHref(wid, detail.name, docRel))}
           onNewSpecArtifact={(specName) => {
             setArtModalSpec(specName);
             setArtSlug('');

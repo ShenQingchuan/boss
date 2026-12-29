@@ -18,7 +18,12 @@ import {
   resolveArtifact,
 } from './artifacts-store.ts';
 import { findThreadById, patchCommentThread } from './comments.ts';
-import { getEngineeringUnit, listEngineeringUnits } from './engineering.ts';
+import {
+  getEngineeringUnit,
+  listEngineeringUnits,
+  resolveEngineeringDocPath,
+  updateEngineeringDoc,
+} from './engineering.ts';
 import { browseLocalDirectory } from './fs-browse.ts';
 import {
   archiveKanbanCard,
@@ -30,7 +35,7 @@ import {
   updateBoardConfig,
   updateKanbanCard,
 } from './kanban.ts';
-import { getSpecDetail, listSpecs, resolveSpecStaticFile, updateSpec } from './specs.ts';
+import { getSpecDetail, listSpecs, resolveSpecDocPath, resolveSpecStaticFile, updateSpec } from './specs.ts';
 import { isNudgeReady } from './antigravity/nudge.ts';
 import { listAvailableModels } from './antigravity/starter.ts';
 import { sessionKeyOf } from './inbox.ts';
@@ -277,27 +282,56 @@ export async function handleApiRequest(
       sendFile(res, filePath);
       return true;
     }
+    const specOpenMatch = /^\/specs\/([^/]+)\/open$/.exec(sub);
+    if (specOpenMatch && method === 'POST') {
+      const specName = decodeURIComponent(specOpenMatch[1]!);
+      const body = await readBodyJson(req);
+      const docRel = typeof body.doc === 'string' && body.doc.trim() ? body.doc.trim() : 'README.md';
+      const eng = listEngineeringUnits(ws.projectDir);
+      const kanban = getKanbanState(ws.projectDir, eng);
+      const artifacts = listArtifacts(ws.projectDir);
+      const detail = getSpecDetail(ws.projectDir, specName, artifacts, kanban.cards, eng, docRel);
+      const resolved = resolveSpecDocPath(ws.projectDir, specName, detail.activeDoc);
+      const lang = typeof body.lang === 'string' ? body.lang : 'zh-CN';
+      const opened = await deps.docBridge.openMarkdownDoc({
+        ws,
+        kind: 'spec',
+        entityName: specName,
+        relPath: resolved.relPath,
+        absPath: resolved.absPath,
+        title: detail.activeDocTitle,
+        viewerUrl: `${deps.daemonUrl()}/w/${encodeURIComponent(ws.id)}/specs/${encodeURIComponent(specName)}`,
+        shellOrigin: deps.daemonUrl(),
+        lang,
+      });
+      sendJson(res, 200, { ...opened, title: detail.activeDocTitle });
+      return true;
+    }
     const specMatch = /^\/specs\/([^/]+)$/.exec(sub);
     if (specMatch) {
       const specName = decodeURIComponent(specMatch[1]!);
       if (method === 'GET') {
+        const docRel = url.searchParams.get('doc') || 'README.md';
         const eng = listEngineeringUnits(ws.projectDir);
         const kanban = getKanbanState(ws.projectDir, eng);
         const artifacts = listArtifacts(ws.projectDir);
-        sendJson(res, 200, { spec: getSpecDetail(ws.projectDir, specName, artifacts, kanban.cards, eng) });
+        sendJson(res, 200, { spec: getSpecDetail(ws.projectDir, specName, artifacts, kanban.cards, eng, docRel) });
         return true;
       }
       if (method === 'PUT') {
         const body = await readBodyJson(req);
-        updateSpec(ws.projectDir, specName, {
+        const docRel = typeof body.doc === 'string' && body.doc.trim() ? body.doc.trim() : 'README.md';
+        const updated = updateSpec(ws.projectDir, specName, {
+          doc: docRel,
           frontmatter: body.frontmatter as Partial<SpecFrontmatter> | undefined,
           markdown: typeof body.markdown === 'string' ? body.markdown : undefined,
         });
-        deps.events.emit(ws.id, 'specs', `.agents/specs/${specName}/README.md`, specName);
+        deps.docBridge.syncExternalMarkdownIfChanged(updated.absPath);
+        deps.events.emit(ws.id, 'specs', updated.relPath, specName);
         const eng = listEngineeringUnits(ws.projectDir);
         const kanban = getKanbanState(ws.projectDir, eng);
         const artifacts = listArtifacts(ws.projectDir);
-        sendJson(res, 200, { spec: getSpecDetail(ws.projectDir, specName, artifacts, kanban.cards, eng) });
+        sendJson(res, 200, { spec: getSpecDetail(ws.projectDir, specName, artifacts, kanban.cards, eng, updated.docRel) });
         return true;
       }
     }
@@ -306,10 +340,48 @@ export async function handleApiRequest(
       sendJson(res, 200, { units: listEngineeringUnits(ws.projectDir) });
       return true;
     }
-    const engMatch = /^\/engineering\/([^/]+)$/.exec(sub);
-    if (engMatch && method === 'GET') {
-      sendJson(res, 200, getEngineeringUnit(ws.projectDir, decodeURIComponent(engMatch[1]!)));
+    const engOpenMatch = /^\/engineering\/([^/]+)\/open$/.exec(sub);
+    if (engOpenMatch && method === 'POST') {
+      const unit = decodeURIComponent(engOpenMatch[1]!);
+      const body = await readBodyJson(req);
+      const docRel = typeof body.doc === 'string' && body.doc.trim() ? body.doc.trim() : undefined;
+      const detail = getEngineeringUnit(ws.projectDir, unit, docRel);
+      const resolved = resolveEngineeringDocPath(ws.projectDir, unit, detail.activeDoc);
+      const lang = typeof body.lang === 'string' ? body.lang : 'zh-CN';
+      const opened = await deps.docBridge.openMarkdownDoc({
+        ws,
+        kind: 'engineering',
+        entityName: unit,
+        relPath: resolved.relPath,
+        absPath: resolved.absPath,
+        title: detail.activeDocTitle,
+        viewerUrl: `${deps.daemonUrl()}/w/${encodeURIComponent(ws.id)}/engineering/${encodeURIComponent(unit)}`,
+        shellOrigin: deps.daemonUrl(),
+        lang,
+      });
+      sendJson(res, 200, { ...opened, title: detail.activeDocTitle });
       return true;
+    }
+    const engMatch = /^\/engineering\/([^/]+)$/.exec(sub);
+    if (engMatch) {
+      const unit = decodeURIComponent(engMatch[1]!);
+      if (method === 'GET') {
+        const docRel = url.searchParams.get('doc') || undefined;
+        sendJson(res, 200, getEngineeringUnit(ws.projectDir, unit, docRel));
+        return true;
+      }
+      if (method === 'PUT') {
+        const body = await readBodyJson(req);
+        if (typeof body.markdown !== 'string') {
+          throw new HttpError(400, 'markdown string is required', 'invalid_body');
+        }
+        const docRel = typeof body.doc === 'string' && body.doc.trim() ? body.doc.trim() : undefined;
+        const updated = updateEngineeringDoc(ws.projectDir, unit, { doc: docRel, markdown: body.markdown });
+        deps.docBridge.syncExternalMarkdownIfChanged(updated.absPath);
+        deps.events.emit(ws.id, 'engineering', updated.relPath, unit);
+        sendJson(res, 200, updated.detail);
+        return true;
+      }
     }
 
     if (sub === '/kanban' && method === 'GET') {

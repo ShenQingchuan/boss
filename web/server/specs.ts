@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
   ArtifactSummary,
+  DocFileItem,
   EngineeringUnitSummary,
   KanbanCardView,
   SpecAcceptanceItem,
@@ -112,6 +113,73 @@ function listSubdirFiles(dir: string): string[] {
   return out;
 }
 
+function listSpecMarkdownDocs(specDir: string): DocFileItem[] {
+  const out: DocFileItem[] = [];
+  const skipTop = new Set(['artifacts', 'assets', 'examples']);
+  const walk = (cur: string, prefix: string): void => {
+    let entries: string[];
+    try {
+      entries = readdirSync(cur);
+    } catch {
+      return;
+    }
+    for (const name of entries.sort()) {
+      if (name.startsWith('.')) continue;
+      if (!prefix && skipTop.has(name)) continue;
+      const full = join(cur, name);
+      const rel = prefix ? `${prefix}/${name}` : name;
+      try {
+        const st = statSync(full);
+        if (st.isDirectory()) {
+          walk(full, rel);
+        } else if (st.isFile() && name.toLowerCase().endsWith('.md')) {
+          const raw = readFileSync(full, 'utf8');
+          const { data, body } = parseFrontmatter(raw);
+          const title =
+            (typeof data.title === 'string' && data.title.trim()) ||
+            firstHeading(body) ||
+            rel.replace(/\.md$/i, '');
+          out.push({
+            relPath: rel,
+            title,
+            updatedAt: fileMtimeDate(full),
+          });
+        }
+      } catch {
+        continue;
+      }
+    }
+  };
+  walk(specDir, '');
+  out.sort((a, b) => {
+    if (a.relPath === 'README.md') return -1;
+    if (b.relPath === 'README.md') return 1;
+    return a.relPath.localeCompare(b.relPath);
+  });
+  return out;
+}
+
+export function resolveSpecDocPath(
+  projectDir: string,
+  specName: string,
+  docRel = 'README.md',
+): { absPath: string; relPath: string; docRel: string } {
+  if (!SPEC_NAME_RE.test(specName)) {
+    throw new HttpError(400, `Invalid spec name: ${specName}`, 'invalid_spec_name');
+  }
+  const clean = (docRel || 'README.md').replace(/^\/+/, '').replace(/\\/g, '/');
+  if (!clean.toLowerCase().endsWith('.md')) {
+    throw new HttpError(400, `Only Markdown documents are supported: ${clean}`, 'invalid_doc');
+  }
+  const topSeg = clean.split('/')[0] ?? '';
+  if (topSeg === 'artifacts' || topSeg === 'assets' || topSeg === 'examples') {
+    throw new HttpError(403, `Forbidden spec document path: ${clean}`, 'forbidden_path');
+  }
+  const specDir = join(projectDir, '.agents', 'specs', specName);
+  const absPath = ensureContainedPath(specDir, join(specDir, clean));
+  return { absPath, relPath: `.agents/specs/${specName}/${clean}`, docRel: clean };
+}
+
 export interface ParsedSpec {
   name: string;
   path: string;
@@ -121,6 +189,7 @@ export interface ParsedSpec {
   markdown: string;
   summary: string;
   acceptance: SpecAcceptanceItem[];
+  docs: DocFileItem[];
   assets: string[];
   examples: string[];
 }
@@ -156,6 +225,7 @@ export function readSpecRaw(projectDir: string, specName: string): ParsedSpec | 
     markdown: body,
     summary: extractSummary(frontmatter, body),
     acceptance: extractAcceptance(body),
+    docs: listSpecMarkdownDocs(specDir),
     assets: listSubdirFiles(join(specDir, 'assets')),
     examples: listSubdirFiles(join(specDir, 'examples')),
   };
@@ -201,6 +271,7 @@ export function getSpecDetail(
   artifacts: ArtifactSummary[],
   kanbanCards: KanbanCardView[],
   engineeringUnits: EngineeringUnitSummary[],
+  docRel = 'README.md',
 ): SpecDetail {
   if (!SPEC_NAME_RE.test(specName)) {
     throw new HttpError(400, `Invalid spec name: ${specName}`, 'invalid_spec_name');
@@ -209,16 +280,35 @@ export function getSpecDetail(
   if (!parsed) {
     throw new HttpError(404, `Spec not found: ${specName}`, 'spec_not_found');
   }
+  const resolved = resolveSpecDocPath(projectDir, specName, docRel);
+  if (!existsSync(resolved.absPath)) {
+    throw new HttpError(404, `Spec document not found: ${resolved.docRel}`, 'doc_not_found');
+  }
+  let activeMarkdown = parsed.markdown;
+  let activeTitle = parsed.frontmatter.title;
+  if (resolved.docRel !== 'README.md') {
+    const rawDoc = readFileSync(resolved.absPath, 'utf8');
+    const parsedDoc = parseFrontmatter(rawDoc);
+    activeMarkdown = parsedDoc.body;
+    activeTitle =
+      (typeof parsedDoc.data.title === 'string' && parsedDoc.data.title.trim()) ||
+      firstHeading(parsedDoc.body) ||
+      resolved.docRel.replace(/\.md$/i, '');
+  }
   const specArtifacts = artifacts.filter((a) => a.scope === 'spec' && a.specName === specName);
   const linkedCards = kanbanCards.filter((c) => c.spec === parsed.path);
   const linkedEng = engineeringUnits.filter((u) => u.relatedSpecs.includes(specName));
   return {
     name: parsed.name,
     path: parsed.path,
+    activeDoc: resolved.docRel,
+    activeDocPath: resolved.relPath,
+    activeDocTitle: activeTitle,
+    docs: parsed.docs,
     frontmatter: parsed.frontmatter,
     hasFrontmatter: parsed.hasFrontmatter,
     specArtifacts: specArtifacts.length,
-    markdown: parsed.markdown,
+    markdown: activeMarkdown,
     summary: parsed.summary,
     acceptance: parsed.acceptance,
     artifacts: specArtifacts,
@@ -232,13 +322,31 @@ export function getSpecDetail(
 export function updateSpec(
   projectDir: string,
   specName: string,
-  patch: { frontmatter?: Partial<SpecFrontmatter>; markdown?: string },
-): ParsedSpec {
-  if (!SPEC_NAME_RE.test(specName)) {
-    throw new HttpError(400, `Invalid spec name: ${specName}`, 'invalid_spec_name');
+  patch: { frontmatter?: Partial<SpecFrontmatter>; markdown?: string; doc?: string },
+): { parsed: ParsedSpec; absPath: string; relPath: string; docRel: string } {
+  const resolved = resolveSpecDocPath(projectDir, specName, patch.doc || 'README.md');
+  ensureAgentsRoot(projectDir);
+
+  if (resolved.docRel !== 'README.md') {
+    if (!existsSync(resolved.absPath) && patch.markdown === undefined) {
+      throw new HttpError(404, `Spec document not found: ${resolved.docRel}`, 'doc_not_found');
+    }
+    const existingRaw = existsSync(resolved.absPath) ? readFileSync(resolved.absPath, 'utf8') : '';
+    const { hasFrontmatter, data } = parseFrontmatter(existingRaw);
+    const nextBody = patch.markdown ?? '';
+    const out = hasFrontmatter
+      ? stringifyFrontmatter({ ...data, updated: isoDate() }, nextBody)
+      : `${nextBody.replace(/\r\n/g, '\n').trimEnd()}\n`;
+    writeFileAtomic(resolved.absPath, out);
+    return {
+      parsed: readSpecRaw(projectDir, specName)!,
+      absPath: resolved.absPath,
+      relPath: resolved.relPath,
+      docRel: resolved.docRel,
+    };
   }
-  const agentsRoot = ensureAgentsRoot(projectDir);
-  const readmePath = ensureContainedPath(agentsRoot, join(agentsRoot, 'specs', specName, 'README.md'));
+
+  const readmePath = resolved.absPath;
   const existing = readSpecRaw(projectDir, specName);
   if (!existing && !patch.markdown && !patch.frontmatter?.title) {
     throw new HttpError(404, `Spec not found: ${specName}`, 'spec_not_found');
@@ -271,7 +379,12 @@ export function updateSpec(
   };
   const nextBody = patch.markdown !== undefined ? patch.markdown : existing?.markdown ?? '';
   writeFileAtomic(readmePath, stringifyFrontmatter(nextFm, nextBody));
-  return readSpecRaw(projectDir, specName)!;
+  return {
+    parsed: readSpecRaw(projectDir, specName)!,
+    absPath: readmePath,
+    relPath: resolved.relPath,
+    docRel: 'README.md',
+  };
 }
 
 export function resolveSpecStaticFile(projectDir: string, specName: string, relPath: string): string {

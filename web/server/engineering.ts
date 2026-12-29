@@ -1,12 +1,23 @@
 /**
- * Engineering unit scanner for `.agents/engineering/<unit>/README.md`.
+ * Engineering unit scanner & Markdown document reader/writer for `.agents/engineering/<unit>/`.
+ * Scans `README.md` plus all nested Markdown docs (e.g. `adr/*.md`, `design.md`).
  * Extracts related specs and linked Kanban card IDs (`- 关联产品卡片：...`).
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { EngineeringUnitDetail, EngineeringUnitSummary } from '@shared/types';
-import { HttpError, firstHeading, parseFrontmatter } from './util.ts';
+import type { DocFileItem, EngineeringUnitDetail, EngineeringUnitSummary } from '@shared/types';
+import {
+  HttpError,
+  ensureContainedPath,
+  fileMtimeDate,
+  firstHeading,
+  isoDate,
+  parseFrontmatter,
+  stringifyFrontmatter,
+  writeFileAtomic,
+} from './util.ts';
 
+export const ENGINEERING_UNIT_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const SPEC_REF_RE = /\.agents\/specs\/([a-z0-9][a-z0-9-]*)\/README\.md/gi;
 const CARD_ID_RE = /\b((?:feat|fix)-\d{3,})\b/gi;
 
@@ -51,6 +62,119 @@ function extractStatus(markdown: string, fm: Record<string, unknown>): string {
   return m?.[1]?.trim().replace(/[`*]/g, '') || 'active';
 }
 
+function listUnitMarkdownDocs(unitDir: string): DocFileItem[] {
+  const out: DocFileItem[] = [];
+  const walk = (cur: string, prefix: string): void => {
+    let entries: string[];
+    try {
+      entries = readdirSync(cur);
+    } catch {
+      return;
+    }
+    for (const name of entries.sort()) {
+      if (name.startsWith('.')) continue;
+      const full = join(cur, name);
+      const rel = prefix ? `${prefix}/${name}` : name;
+      try {
+        const st = statSync(full);
+        if (st.isDirectory()) {
+          walk(full, rel);
+        } else if (st.isFile() && name.toLowerCase().endsWith('.md')) {
+          const raw = readFileSync(full, 'utf8');
+          const { data, body } = parseFrontmatter(raw);
+          const title =
+            (typeof data.title === 'string' && data.title.trim()) ||
+            firstHeading(body) ||
+            rel.replace(/\.md$/i, '');
+          out.push({
+            relPath: rel,
+            title,
+            updatedAt: fileMtimeDate(full),
+          });
+        }
+      } catch {
+        continue;
+      }
+    }
+  };
+  walk(unitDir, '');
+  out.sort((a, b) => {
+    if (a.relPath === 'README.md') return -1;
+    if (b.relPath === 'README.md') return 1;
+    return a.relPath.localeCompare(b.relPath);
+  });
+  return out;
+}
+
+export function resolveEngineeringDocPath(
+  projectDir: string,
+  unit: string,
+  docRel = 'README.md',
+): { absPath: string; relPath: string; docRel: string } {
+  if (!ENGINEERING_UNIT_RE.test(unit)) {
+    throw new HttpError(400, `Invalid engineering unit name: ${unit}`, 'invalid_unit');
+  }
+  const clean = (docRel || 'README.md').replace(/^\/+/, '').replace(/\\/g, '/');
+  if (!clean.toLowerCase().endsWith('.md')) {
+    throw new HttpError(400, `Only Markdown documents are supported: ${clean}`, 'invalid_doc');
+  }
+  const unitDir = join(projectDir, '.agents', 'engineering', unit);
+  const absPath = ensureContainedPath(unitDir, join(unitDir, clean));
+  return {
+    absPath,
+    relPath: `.agents/engineering/${unit}/${clean}`,
+    docRel: clean,
+  };
+}
+
+function buildUnitSummary(projectDir: string, name: string): EngineeringUnitSummary | null {
+  const unitDir = join(projectDir, '.agents', 'engineering', name);
+  if (!existsSync(unitDir) || !statSync(unitDir).isDirectory()) return null;
+  const docs = listUnitMarkdownDocs(unitDir);
+  if (docs.length === 0) return null;
+
+  const primaryDoc = docs[0]!;
+  const primaryPath = join(unitDir, primaryDoc.relPath);
+  const raw = readFileSync(primaryPath, 'utf8');
+  const { data, body } = parseFrontmatter(raw);
+
+  // Aggregate spec/card references across all markdown docs in the unit
+  const relatedSpecs = new Set<string>(extractRelatedSpecs(raw, data));
+  const relatedCards = new Set<string>(extractRelatedCards(raw, data));
+  for (const item of docs.slice(1)) {
+    try {
+      const docRaw = readFileSync(join(unitDir, item.relPath), 'utf8');
+      const parsed = parseFrontmatter(docRaw);
+      for (const s of extractRelatedSpecs(docRaw, parsed.data)) relatedSpecs.add(s);
+      for (const c of extractRelatedCards(docRaw, parsed.data)) relatedCards.add(c);
+    } catch {
+      continue;
+    }
+  }
+
+  const title =
+    (typeof data.title === 'string' && data.title.trim()) ||
+    firstHeading(body) ||
+    name;
+
+  const latestUpdated = docs.reduce(
+    (acc, d) => (d.updatedAt > acc ? d.updatedAt : acc),
+    primaryDoc.updatedAt,
+  );
+
+  return {
+    unit: name,
+    title,
+    status: extractStatus(body, data),
+    relatedSpecs: [...relatedSpecs].sort(),
+    relatedCards: [...relatedCards].sort(),
+    path: `.agents/engineering/${name}/${primaryDoc.relPath}`,
+    updatedAt: latestUpdated,
+    docCount: docs.length,
+    docs,
+  };
+}
+
 export function listEngineeringUnits(projectDir: string): EngineeringUnitSummary[] {
   const engRoot = join(projectDir, '.agents', 'engineering');
   if (!existsSync(engRoot)) return [];
@@ -62,25 +186,10 @@ export function listEngineeringUnits(projectDir: string): EngineeringUnitSummary
   }
   const units: EngineeringUnitSummary[] = [];
   for (const name of entries.sort()) {
-    if (name.startsWith('.')) continue;
-    const unitDir = join(engRoot, name);
-    const readmePath = join(unitDir, 'README.md');
+    if (name.startsWith('.') || !ENGINEERING_UNIT_RE.test(name)) continue;
     try {
-      if (!statSync(unitDir).isDirectory() || !existsSync(readmePath)) continue;
-      const raw = readFileSync(readmePath, 'utf8');
-      const { data, body } = parseFrontmatter(raw);
-      const title =
-        (typeof data.title === 'string' && data.title.trim()) ||
-        firstHeading(body) ||
-        name;
-      units.push({
-        unit: name,
-        title,
-        status: extractStatus(body, data),
-        relatedSpecs: extractRelatedSpecs(raw, data),
-        relatedCards: extractRelatedCards(raw, data),
-        path: `.agents/engineering/${name}/README.md`,
-      });
+      const summary = buildUnitSummary(projectDir, name);
+      if (summary) units.push(summary);
     } catch {
       continue;
     }
@@ -88,27 +197,64 @@ export function listEngineeringUnits(projectDir: string): EngineeringUnitSummary
   return units;
 }
 
-export function getEngineeringUnit(projectDir: string, unit: string): EngineeringUnitDetail {
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(unit)) {
+export function getEngineeringUnit(
+  projectDir: string,
+  unit: string,
+  docRel?: string,
+): EngineeringUnitDetail {
+  if (!ENGINEERING_UNIT_RE.test(unit)) {
     throw new HttpError(400, `Invalid engineering unit name: ${unit}`, 'invalid_unit');
   }
-  const readmePath = join(projectDir, '.agents', 'engineering', unit, 'README.md');
-  if (!existsSync(readmePath)) {
+  const summary = buildUnitSummary(projectDir, unit);
+  if (!summary) {
     throw new HttpError(404, `Engineering unit not found: ${unit}`, 'unit_not_found');
   }
-  const raw = readFileSync(readmePath, 'utf8');
+  const targetDocRel = docRel?.trim() || summary.docs[0]!.relPath;
+  const resolved = resolveEngineeringDocPath(projectDir, unit, targetDocRel);
+  if (!existsSync(resolved.absPath)) {
+    throw new HttpError(404, `Engineering document not found: ${resolved.docRel}`, 'doc_not_found');
+  }
+  const raw = readFileSync(resolved.absPath, 'utf8');
   const { data, body } = parseFrontmatter(raw);
-  const title =
+  const activeDocTitle =
     (typeof data.title === 'string' && data.title.trim()) ||
     firstHeading(body) ||
-    unit;
+    resolved.docRel.replace(/\.md$/i, '');
+
   return {
-    unit,
-    title,
-    status: extractStatus(body, data),
-    relatedSpecs: extractRelatedSpecs(raw, data),
-    relatedCards: extractRelatedCards(raw, data),
-    path: `.agents/engineering/${unit}/README.md`,
+    ...summary,
+    activeDoc: resolved.docRel,
+    activeDocPath: resolved.relPath,
+    activeDocTitle,
     markdown: body,
+  };
+}
+
+export function updateEngineeringDoc(
+  projectDir: string,
+  unit: string,
+  patch: { doc?: string; markdown: string },
+): { detail: EngineeringUnitDetail; absPath: string; relPath: string; docRel: string } {
+  const summary = buildUnitSummary(projectDir, unit);
+  if (!summary) {
+    throw new HttpError(404, `Engineering unit not found: ${unit}`, 'unit_not_found');
+  }
+  const targetDocRel = patch.doc?.trim() || summary.docs[0]!.relPath;
+  const resolved = resolveEngineeringDocPath(projectDir, unit, targetDocRel);
+  if (!existsSync(resolved.absPath)) {
+    throw new HttpError(404, `Engineering document not found: ${resolved.docRel}`, 'doc_not_found');
+  }
+  const existingRaw = readFileSync(resolved.absPath, 'utf8');
+  const { hasFrontmatter, data } = parseFrontmatter(existingRaw);
+  const nextContent = hasFrontmatter
+    ? stringifyFrontmatter({ ...data, ...('updated' in data ? { updated: isoDate() } : {}) }, patch.markdown)
+    : `${patch.markdown.replace(/\r\n/g, '\n').trimEnd()}\n`;
+
+  writeFileAtomic(resolved.absPath, nextContent);
+  return {
+    detail: getEngineeringUnit(projectDir, unit, resolved.docRel),
+    absPath: resolved.absPath,
+    relPath: resolved.relPath,
+    docRel: resolved.docRel,
   };
 }

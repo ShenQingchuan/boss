@@ -5,6 +5,7 @@ import type {
   ArtifactSummary,
   ArtifactType,
   CommentThread,
+  EngineeringUnitDetail,
   EngineeringUnitSummary,
   FsBrowseResponse,
   KanbanBoardConfig,
@@ -14,6 +15,7 @@ import type {
   KanbanMode,
   KanbanPriority,
   KanbanStateResponse,
+  MarkdownDocOpenResponse,
   SessionStatus,
   SpecDetail,
   SpecFrontmatter,
@@ -97,21 +99,50 @@ export const api = {
   // Specs
   listSpecs: (wid: string) =>
     req<{ specs: SpecListItem[] }>(`/api/workspaces/${encodeURIComponent(wid)}/specs`),
-  getSpec: (wid: string, specName: string) =>
-    req<{ spec: SpecDetail }>(
-      `/api/workspaces/${encodeURIComponent(wid)}/specs/${encodeURIComponent(specName)}`,
-    ),
+  getSpec: (wid: string, specName: string, doc?: string) => {
+    const qs = doc && doc !== 'README.md' ? `?doc=${encodeURIComponent(doc)}` : '';
+    return req<{ spec: SpecDetail }>(
+      `/api/workspaces/${encodeURIComponent(wid)}/specs/${encodeURIComponent(specName)}${qs}`,
+    );
+  },
   updateSpec: (
     wid: string,
     specName: string,
-    payload: { frontmatter?: Partial<SpecFrontmatter>; markdown?: string },
+    payload: { doc?: string; frontmatter?: Partial<SpecFrontmatter>; markdown?: string },
   ) =>
     req<{ spec: SpecDetail }>(
       `/api/workspaces/${encodeURIComponent(wid)}/specs/${encodeURIComponent(specName)}`,
       { method: 'PUT', body: JSON.stringify(payload) },
     ),
+  openSpecDoc: (wid: string, specName: string, payload?: { doc?: string; lang?: string }) =>
+    req<MarkdownDocOpenResponse>(
+      `/api/workspaces/${encodeURIComponent(wid)}/specs/${encodeURIComponent(specName)}/open`,
+      { method: 'POST', body: JSON.stringify(payload ?? {}) },
+    ),
+
+  // Engineering
   listEngineering: (wid: string) =>
     req<{ units: EngineeringUnitSummary[] }>(`/api/workspaces/${encodeURIComponent(wid)}/engineering`),
+  getEngineeringUnit: (wid: string, unit: string, doc?: string) => {
+    const qs = doc ? `?doc=${encodeURIComponent(doc)}` : '';
+    return req<EngineeringUnitDetail>(
+      `/api/workspaces/${encodeURIComponent(wid)}/engineering/${encodeURIComponent(unit)}${qs}`,
+    );
+  },
+  updateEngineeringDoc: (
+    wid: string,
+    unit: string,
+    payload: { doc?: string; markdown: string },
+  ) =>
+    req<EngineeringUnitDetail>(
+      `/api/workspaces/${encodeURIComponent(wid)}/engineering/${encodeURIComponent(unit)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+    ),
+  openEngineeringDoc: (wid: string, unit: string, payload?: { doc?: string; lang?: string }) =>
+    req<MarkdownDocOpenResponse>(
+      `/api/workspaces/${encodeURIComponent(wid)}/engineering/${encodeURIComponent(unit)}/open`,
+      { method: 'POST', body: JSON.stringify(payload ?? {}) },
+    ),
 
   // Kanban
   getKanban: (wid: string) =>

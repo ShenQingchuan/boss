@@ -1,6 +1,7 @@
 export type RouteMatch =
   | { view: 'home' }
-  | { view: 'specs'; wid: string; specName?: string }
+  | { view: 'specs'; wid: string; specName?: string; doc?: string }
+  | { view: 'engineering'; wid: string; unit?: string; doc?: string }
   | { view: 'artifacts'; wid: string }
   | { view: 'artifact-host'; wid: string; scope: 'project'; slug: string }
   | { view: 'artifact-host'; wid: string; scope: 'spec'; specName: string; slug: string }
@@ -14,15 +15,31 @@ function safeDecode(part: string): string {
   }
 }
 
-export function parseRoute(pathname: string): RouteMatch {
+export function parseRoute(pathname: string, search = ''): RouteMatch {
   const parts = pathname.split('/').filter(Boolean).map(safeDecode);
   if (parts.length === 0 || parts[0] !== 'w' || !parts[1]) {
     return { view: 'home' };
   }
   const wid = parts[1];
   const section = parts[2] ?? 'specs';
+  const params = new URLSearchParams(search);
+  const doc = params.get('doc') || undefined;
+
   if (section === 'specs') {
-    return { view: 'specs', wid, ...(parts[3] ? { specName: parts[3] } : {}) };
+    return {
+      view: 'specs',
+      wid,
+      ...(parts[3] ? { specName: parts[3] } : {}),
+      ...(doc ? { doc } : {}),
+    };
+  }
+  if (section === 'engineering') {
+    return {
+      view: 'engineering',
+      wid,
+      ...(parts[3] ? { unit: parts[3] } : {}),
+      ...(doc ? { doc } : {}),
+    };
   }
   if (section === 'kanban') {
     return { view: 'kanban', wid, ...(parts[3] ? { cardId: parts[3] } : {}) };
@@ -46,12 +63,21 @@ export function navigate(to: string, replace = false): void {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-export function workspaceHref(wid: string, tab: 'specs' | 'artifacts' | 'kanban' = 'specs'): string {
+export function workspaceHref(
+  wid: string,
+  tab: 'specs' | 'engineering' | 'artifacts' | 'kanban' = 'specs',
+): string {
   return `/w/${encodeURIComponent(wid)}/${tab}`;
 }
 
-export function specHref(wid: string, specName: string): string {
-  return `/w/${encodeURIComponent(wid)}/specs/${encodeURIComponent(specName)}`;
+export function specHref(wid: string, specName: string, doc?: string): string {
+  const base = `/w/${encodeURIComponent(wid)}/specs/${encodeURIComponent(specName)}`;
+  return doc && doc !== 'README.md' ? `${base}?doc=${encodeURIComponent(doc)}` : base;
+}
+
+export function engineeringHref(wid: string, unit: string, doc?: string): string {
+  const base = `/w/${encodeURIComponent(wid)}/engineering/${encodeURIComponent(unit)}`;
+  return doc && doc !== 'README.md' ? `${base}?doc=${encodeURIComponent(doc)}` : base;
 }
 
 export function kanbanCardHref(wid: string, cardId: string): string {
