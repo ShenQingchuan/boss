@@ -628,7 +628,17 @@ test('engineering multi-doc API + Markdown Shadow DocBridge two-way sync preserv
       /背压控制/,
     );
 
-    // 3. Spec detail exposes multi-doc list
+    // 3. Spec detail exposes multi-doc list & specs without frontmatter default to `unknown` (not `draft`)
+    mkdirSync(join(tmp.projectDir, '.agents', 'specs', 'plain-spec'), { recursive: true });
+    writeFileSync(
+      join(tmp.projectDir, '.agents', 'specs', 'plain-spec', 'README.md'),
+      '# Plain Spec Without Frontmatter\n\nNo status field here.\n',
+      'utf8',
+    );
+    const plainRes = await (await fetch(`${baseUrl}/api/workspaces/${wid}/specs/plain-spec`)).json();
+    assert.equal(plainRes.spec.hasFrontmatter, false);
+    assert.equal(plainRes.spec.frontmatter.status, 'unknown');
+
     const specRes = await (
       await fetch(`${baseUrl}/api/workspaces/${wid}/specs/permission-export?doc=notes.md`)
     ).json();

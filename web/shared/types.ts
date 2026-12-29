@@ -41,6 +41,7 @@ export interface HealthResponse {
 // ── Specs ───────────────────────────────────────────────────────────────────
 
 export type SpecStatus =
+  | 'unknown'
   | 'draft'
   | 'review'
   | 'approved'
@@ -48,7 +49,7 @@ export type SpecStatus =
   | 'shipped'
   | 'deprecated';
 
-export const SPEC_STATUSES: readonly SpecStatus[] = [
+export const SPEC_STATUSES: readonly Exclude<SpecStatus, 'unknown'>[] = [
   'draft',
   'review',
   'approved',
@@ -68,6 +69,12 @@ export interface SpecFrontmatter {
   tracking: string[];
 }
 
+export interface SpecArtifactLite {
+  slug: string;
+  title: string;
+  type: ArtifactType;
+}
+
 export interface SpecListItem {
   name: string;
   path: string;
@@ -76,6 +83,8 @@ export interface SpecListItem {
   specArtifacts: number;
   kanbanCards: number;
   engineeringUnits: number;
+  docs: DocFileItem[];
+  artifacts: SpecArtifactLite[];
 }
 
 export interface SpecAcceptanceItem {

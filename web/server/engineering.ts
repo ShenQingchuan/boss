@@ -59,7 +59,7 @@ function extractRelatedCards(markdown: string, fm: Record<string, unknown>): str
 function extractStatus(markdown: string, fm: Record<string, unknown>): string {
   if (typeof fm.status === 'string' && fm.status.trim()) return fm.status.trim();
   const m = /(?:状态|status)\s*[:：]\s*([^\n|]+)/i.exec(markdown);
-  return m?.[1]?.trim().replace(/[`*]/g, '') || 'active';
+  return m?.[1]?.trim().replace(/[`*]/g, '') || '';
 }
 
 function listUnitMarkdownDocs(unitDir: string): DocFileItem[] {

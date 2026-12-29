@@ -18,7 +18,9 @@ import {
   PresentationIcon,
 } from './Icons.tsx';
 
-const SPEC_STATUS_VARIANT: Record<SpecStatus, 'neutral' | 'warning' | 'success' | 'info' | 'purple' | 'error'> = {
+type KnownSpecStatus = Exclude<SpecStatus, 'unknown'>;
+
+const SPEC_STATUS_VARIANT: Record<KnownSpecStatus, 'neutral' | 'warning' | 'success' | 'info' | 'purple' | 'error'> = {
   draft: 'neutral',
   review: 'warning',
   approved: 'success',
@@ -27,7 +29,7 @@ const SPEC_STATUS_VARIANT: Record<SpecStatus, 'neutral' | 'warning' | 'success' 
   deprecated: 'error',
 };
 
-const SPEC_STATUS_DOT: Record<SpecStatus, 'neutral' | 'warning' | 'success' | 'accent' | 'error'> = {
+const SPEC_STATUS_DOT: Record<KnownSpecStatus, 'neutral' | 'warning' | 'success' | 'accent' | 'error'> = {
   draft: 'neutral',
   review: 'warning',
   approved: 'success',
@@ -38,6 +40,7 @@ const SPEC_STATUS_DOT: Record<SpecStatus, 'neutral' | 'warning' | 'success' | 'a
 
 export function SpecStatusBadge({ status, quiet = false }: { status: SpecStatus; quiet?: boolean }) {
   const t = useT();
+  if (status === 'unknown') return null;
   const label = t(`status_${status}` as const);
   if (quiet) {
     return (
@@ -50,6 +53,17 @@ export function SpecStatusBadge({ status, quiet = false }: { status: SpecStatus;
     );
   }
   return <Badge label={label} variant={SPEC_STATUS_VARIANT[status] ?? 'neutral'} />;
+}
+
+export function SpecStatusDot({ status }: { status: SpecStatus }) {
+  const t = useT();
+  if (status === 'unknown') return null;
+  const label = t(`status_${status}` as const);
+  return (
+    <span className="inline-flex items-center shrink-0" title={label}>
+      <StatusDot variant={SPEC_STATUS_DOT[status] ?? 'neutral'} label={label} />
+    </span>
+  );
 }
 
 export function SavedStatusText({ state }: { state: SavedState }) {

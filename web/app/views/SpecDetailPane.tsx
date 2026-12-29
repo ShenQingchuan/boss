@@ -142,9 +142,10 @@ export function SpecDetailPane({
               <div className="w-[116px]">
                 <Selector
                   size="sm"
-                  label="Status"
+                  label={t('statusPlaceholder')}
                   isLabelHidden
-                  value={spec.frontmatter.status}
+                  placeholder={t('statusPlaceholder')}
+                  value={spec.frontmatter.status === 'unknown' ? undefined : spec.frontmatter.status}
                   onChange={(v) => {
                     if (!v || v === spec.frontmatter.status) return;
                     void handleQuickStatus(v as SpecStatus);

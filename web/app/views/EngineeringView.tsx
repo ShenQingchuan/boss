@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
+import { TreeList } from '@astryxdesign/core/TreeList';
 import type { EngineeringUnitDetail, EngineeringUnitSummary } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { engineeringHref, kanbanCardHref, navigate, specHref } from '../lib/router.ts';
 import { useAppStore, useT } from '../store/useAppStore.ts';
+import { buildEngineeringTreeItems } from '../components/DocTreeBuilder.tsx';
 import { MarkdownDocEditor } from '../components/MarkdownDocEditor.tsx';
 import { EmptyState } from '../components/UiPrimitives.tsx';
 import {
@@ -86,23 +88,38 @@ export function EngineeringView({
     );
   }, [units, query]);
 
+  const treeItems = useMemo(
+    () =>
+      buildEngineeringTreeItems({
+        units: filtered,
+        activeUnit,
+        activeDoc: detail?.unit === activeUnit ? detail?.activeDoc : activeDoc,
+        forceExpand: query.trim().length > 0,
+        onSelect: (unit, docRel) => navigate(engineeringHref(wid, unit, docRel)),
+      }),
+    [filtered, activeUnit, activeDoc, detail?.unit, detail?.activeDoc, query, wid],
+  );
+
+  const shortStatus = detail?.status && detail.status.length <= 24 ? detail.status : '';
+  const longStatus = detail?.status && detail.status.length > 24 ? detail.status : '';
+
   return (
     <div className="flex-1 flex min-h-0 overflow-hidden bg-[var(--color-background-surface)]">
-      {/* Collapsible Left Engineering Units & Docs Tree */}
+      {/* Collapsible Left Engineering Directory Tree */}
       <aside
         aria-hidden={!leftSidebarOpen}
         className={`bw-sidebar-shell border-r bg-[var(--color-background-surface)] flex flex-col min-h-0 ${
           leftSidebarOpen
-            ? 'w-[290px] opacity-100 border-[var(--color-border)]'
+            ? 'w-[280px] opacity-100 border-[var(--color-border)]'
             : 'w-0 opacity-0 border-transparent pointer-events-none'
         }`}
       >
         <div
-          className={`bw-sidebar-inner w-[290px] flex-1 flex flex-col min-h-0 ${
+          className={`bw-sidebar-inner w-[280px] flex-1 flex flex-col min-h-0 ${
             leftSidebarOpen ? 'translate-x-0' : '-translate-x-3'
           }`}
         >
-          <div className="p-3.5 border-b border-[var(--color-border)]">
+          <div className="p-3 border-b border-[var(--color-border)]">
             <TextInput
               type="search"
               size="sm"
@@ -117,7 +134,7 @@ export function EngineeringView({
             />
           </div>
 
-          <div className="flex-1 overflow-y-auto bw-scroll py-1.5">
+          <div className="flex-1 overflow-y-auto bw-scroll px-2 py-2">
             {loading ? (
               <div className="p-6 flex items-center justify-center gap-2">
                 <Spinner size="sm" aria-label={t('loading')} />
@@ -125,74 +142,20 @@ export function EngineeringView({
                   {t('loading')}
                 </Text>
               </div>
-            ) : filtered.length === 0 ? (
+            ) : treeItems.length === 0 ? (
               <div className="p-6 text-center">
                 <Text type="supporting" size="xsm" color="secondary">
                   {t('noEngineeringTitle')}
                 </Text>
               </div>
             ) : (
-              <div className="space-y-1 px-2">
-                {filtered.map((u) => {
-                  const isUnitActive = u.unit === activeUnit;
-                  return (
-                    <div key={u.unit} className="space-y-0.5">
-                      <button
-                        type="button"
-                        data-active={isUnitActive && (!activeDoc || activeDoc === u.docs[0]?.relPath) ? 'true' : 'false'}
-                        onClick={() => navigate(engineeringHref(wid, u.unit))}
-                        className="bw-list-row w-full text-left rounded-[var(--radius-md)] px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-                      >
-                        <div className="flex items-center justify-between gap-2 leading-none">
-                          <span className="text-[11px] font-mono truncate text-[var(--color-text-secondary)]">
-                            {u.unit}
-                          </span>
-                          <span className="text-[11px] text-[var(--color-text-secondary)] shrink-0">
-                            {u.status}
-                          </span>
-                        </div>
-                        <div className="mt-1.5 truncate text-[13.5px] font-medium leading-snug text-[var(--color-text-primary)]">
-                          {u.title}
-                        </div>
-                        <div className="flex items-center gap-3 mt-1.5 text-[11px] leading-none text-[var(--color-text-secondary)] bw-tabular">
-                          <span className="inline-flex items-center gap-1">
-                            <FileTextIcon size={12} />
-                            <span>{u.docCount}</span>
-                          </span>
-                          {u.relatedSpecs.length > 0 ? (
-                            <span>{u.relatedSpecs.length} spec</span>
-                          ) : null}
-                          <span className="ml-auto">{u.updatedAt}</span>
-                        </div>
-                      </button>
-
-                      {isUnitActive && u.docs.length > 1 ? (
-                        <div className="pl-3 space-y-0.5 border-l border-[var(--color-border)] ml-3 my-1">
-                          {u.docs.map((d) => {
-                            const docActive = (detail?.activeDoc ?? u.docs[0]?.relPath) === d.relPath;
-                            return (
-                              <button
-                                key={d.relPath}
-                                type="button"
-                                data-active={docActive ? 'true' : 'false'}
-                                onClick={() => navigate(engineeringHref(wid, u.unit, d.relPath))}
-                                className="bw-list-row w-full text-left rounded-[var(--radius-sm)] px-2.5 py-1.5"
-                              >
-                                <div className="text-[12px] font-medium truncate text-[var(--color-text-primary)]">
-                                  {d.title}
-                                </div>
-                                <div className="text-[10.5px] font-mono truncate text-[var(--color-text-secondary)]">
-                                  {d.relPath}
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
+              <TreeList
+                key={query.trim() ? `q:${query.trim()}` : 'eng-tree'}
+                aria-label={t('engineeringTitle')}
+                density="compact"
+                variant="lineGuides"
+                items={treeItems}
+              />
             )}
           </div>
         </div>
@@ -207,9 +170,11 @@ export function EngineeringView({
                 <span className="text-[11.5px] font-mono text-[var(--color-text-secondary)]">
                   {detail.unit} / {detail.activeDoc}
                 </span>
-                <span className="text-[11.5px] text-[var(--color-text-secondary)]">
-                  · {detail.status}
-                </span>
+                {shortStatus ? (
+                  <span className="text-[11.5px] text-[var(--color-text-secondary)]">
+                    · {shortStatus}
+                  </span>
+                ) : null}
                 <span className="text-[11.5px] text-[var(--color-text-secondary)] bw-tabular">
                   · {detail.updatedAt}
                 </span>
@@ -258,40 +223,17 @@ export function EngineeringView({
                 rightRailOpen ? 'translate-x-0' : 'translate-x-3'
               }`}
             >
-              {detail.docs.length > 1 ? (
-                <section className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 min-h-[24px]">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileTextIcon size={15} className="text-[var(--color-icon-secondary)]" />
-                      <span className="text-[12px] font-semibold leading-none text-[var(--color-text-secondary)]">
-                        {t('unitDocs')}
-                      </span>
-                    </div>
-                    <span className="text-[11.5px] leading-none text-[var(--color-text-secondary)] bw-tabular">
-                      {detail.docs.length}
+              {longStatus ? (
+                <section className="space-y-1.5">
+                  <div className="flex items-center gap-2 min-h-[24px]">
+                    <WrenchIcon size={15} className="text-[var(--color-icon-secondary)]" />
+                    <span className="text-[12px] font-semibold leading-none text-[var(--color-text-secondary)]">
+                      {t('engineeringStatus')}
                     </span>
                   </div>
-                  <div className="space-y-1">
-                    {detail.docs.map((d) => {
-                      const active = d.relPath === detail.activeDoc;
-                      return (
-                        <button
-                          key={d.relPath}
-                          type="button"
-                          data-active={active ? 'true' : 'false'}
-                          onClick={() => navigate(engineeringHref(wid, detail.unit, d.relPath))}
-                          className="bw-list-row w-full text-left rounded-[var(--radius-md)] px-2.5 py-2 space-y-0.5"
-                        >
-                          <div className="text-[12.5px] font-medium truncate text-[var(--color-text-primary)]">
-                            {d.title}
-                          </div>
-                          <div className="text-[11px] font-mono truncate text-[var(--color-text-secondary)]">
-                            {d.relPath}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <p className="text-[12.5px] leading-relaxed text-[var(--color-text-primary)]">
+                    {longStatus}
+                  </p>
                 </section>
               ) : null}
 

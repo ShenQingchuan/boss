@@ -35,7 +35,7 @@ function normalizeStatus(raw: unknown): SpecStatus {
   if (typeof raw === 'string' && STATUS_SET.has(raw.trim().toLowerCase())) {
     return raw.trim().toLowerCase() as SpecStatus;
   }
-  return 'draft';
+  return 'unknown';
 }
 
 function normalizeStringList(raw: unknown): string[] {
@@ -254,15 +254,20 @@ export function listSpecs(
   kanbanCards: KanbanCardView[],
   engineeringUnits: EngineeringUnitSummary[],
 ): SpecListItem[] {
-  return listParsedSpecs(projectDir).map((s) => ({
-    name: s.name,
-    path: s.path,
-    frontmatter: s.frontmatter,
-    hasFrontmatter: s.hasFrontmatter,
-    specArtifacts: artifacts.filter((a) => a.scope === 'spec' && a.specName === s.name).length,
-    kanbanCards: kanbanCards.filter((c) => c.spec === s.path).length,
-    engineeringUnits: engineeringUnits.filter((u) => u.relatedSpecs.includes(s.name)).length,
-  }));
+  return listParsedSpecs(projectDir).map((s) => {
+    const specArts = artifacts.filter((a) => a.scope === 'spec' && a.specName === s.name);
+    return {
+      name: s.name,
+      path: s.path,
+      frontmatter: s.frontmatter,
+      hasFrontmatter: s.hasFrontmatter,
+      specArtifacts: specArts.length,
+      kanbanCards: kanbanCards.filter((c) => c.spec === s.path).length,
+      engineeringUnits: engineeringUnits.filter((u) => u.relatedSpecs.includes(s.name)).length,
+      docs: s.docs,
+      artifacts: specArts.map((a) => ({ slug: a.slug, title: a.title, type: a.type })),
+    };
+  });
 }
 
 export function getSpecDetail(
@@ -353,15 +358,16 @@ export function updateSpec(
   }
   const baseFm: SpecFrontmatter = existing?.frontmatter ?? {
     title: patch.frontmatter?.title?.trim() || specName,
-    status: 'draft',
+    status: 'unknown',
     tags: [],
     created: isoDate(),
     updated: isoDate(),
     tracking: [],
   };
+  const resolvedStatus = normalizeStatus(patch.frontmatter?.status ?? baseFm.status);
   const nextFm: Record<string, unknown> = {
     title: patch.frontmatter?.title?.trim() || baseFm.title,
-    status: normalizeStatus(patch.frontmatter?.status ?? baseFm.status),
+    ...(resolvedStatus !== 'unknown' ? { status: resolvedStatus } : {}),
     owner: patch.frontmatter?.owner !== undefined ? patch.frontmatter.owner?.trim() || undefined : baseFm.owner,
     tags: patch.frontmatter?.tags !== undefined
       ? normalizeStringList(patch.frontmatter.tags).map((t) => t.toLowerCase())
