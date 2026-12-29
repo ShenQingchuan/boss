@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
-import { Selector } from '@astryxdesign/core/Selector';
+import {
+  DropdownMenu,
+  DropdownMenuDivider,
+  DropdownMenuItem,
+} from '@astryxdesign/core/DropdownMenu';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Token } from '@astryxdesign/core/Token';
@@ -16,6 +21,7 @@ import { useAppStore, useT } from '../store/useAppStore.ts';
 import { MarkdownDocEditor } from '../components/MarkdownDocEditor.tsx';
 import { ArtifactTypeIcon, SpecStatusBadge } from '../components/UiPrimitives.tsx';
 import {
+  CheckIcon,
   CircleCheckIcon,
   FileTextIcon,
   KanbanIcon,
@@ -26,6 +32,15 @@ import {
   WrenchIcon,
   XIcon,
 } from '../components/Icons.tsx';
+
+const STATUS_DOT_VARIANT: Record<Exclude<SpecStatus, 'unknown'>, 'neutral' | 'warning' | 'success' | 'accent' | 'error'> = {
+  draft: 'neutral',
+  review: 'warning',
+  approved: 'success',
+  in_progress: 'accent',
+  shipped: 'success',
+  deprecated: 'error',
+};
 
 export function SpecDetailPane({
   wid,
@@ -98,11 +113,7 @@ export function SpecDetailPane({
     }
   };
 
-  const statusOptions = SPEC_STATUSES.map((s) => ({
-    value: s,
-    label: t(`status_${s}` as const),
-  }));
-
+  const currentStatus = spec.frontmatter.status;
   const doneCount = spec.acceptance.filter((a) => a.checked).length;
 
   return (
@@ -139,21 +150,57 @@ export function SpecDetailPane({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <div className="w-[116px]">
-                <Selector
-                  size="sm"
-                  label={t('statusPlaceholder')}
-                  isLabelHidden
-                  placeholder={t('statusPlaceholder')}
-                  value={spec.frontmatter.status === 'unknown' ? undefined : spec.frontmatter.status}
-                  onChange={(v) => {
-                    if (!v || v === spec.frontmatter.status) return;
-                    void handleQuickStatus(v as SpecStatus);
-                  }}
-                  options={statusOptions}
-                  width="100%"
-                />
-              </div>
+              <DropdownMenu
+                placement="below"
+                alignment="end"
+                menuWidth={164}
+                button={{
+                  variant: currentStatus === 'unknown' ? 'ghost' : 'secondary',
+                  size: 'sm',
+                  label:
+                    currentStatus === 'unknown'
+                      ? t('statusPlaceholder')
+                      : t(`status_${currentStatus}` as const),
+                  icon:
+                    currentStatus === 'unknown' ? undefined : (
+                      <StatusDot
+                        variant={STATUS_DOT_VARIANT[currentStatus]}
+                        label={t(`status_${currentStatus}` as const)}
+                      />
+                    ),
+                }}
+              >
+                {SPEC_STATUSES.map((st) => {
+                  const label = t(`status_${st}` as const);
+                  return (
+                    <DropdownMenuItem
+                      key={st}
+                      label={
+                        <span className="inline-flex items-center gap-2 text-[13px] leading-none">
+                          <StatusDot variant={STATUS_DOT_VARIANT[st]} label={label} />
+                          <span>{label}</span>
+                        </span>
+                      }
+                      endContent={currentStatus === st ? <CheckIcon size={13} /> : undefined}
+                      onClick={() => void handleQuickStatus(st)}
+                    />
+                  );
+                })}
+                {currentStatus !== 'unknown' ? (
+                  <>
+                    <DropdownMenuDivider />
+                    <DropdownMenuItem
+                      label={
+                        <span className="inline-flex items-center gap-2 text-[13px] leading-none text-[var(--color-text-secondary)]">
+                          <XIcon size={13} />
+                          <span>{t('clearStatus')}</span>
+                        </span>
+                      }
+                      onClick={() => void handleQuickStatus('unknown')}
+                    />
+                  </>
+                ) : null}
+              </DropdownMenu>
               <Button
                 variant={editingMeta ? 'primary' : 'secondary'}
                 size="sm"
