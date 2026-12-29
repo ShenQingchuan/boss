@@ -66,6 +66,11 @@
       "repo": "https://github.com/kubai087/vibedesign-skills",
       "ref": "main",
       "skillsDir": "skills"
+    },
+    "rileycx": {
+      "repo": "https://github.com/rileycx/better-microcopy",
+      "ref": "main",
+      "skillsDir": "skills"
     }
   },
   "categories": {
@@ -232,6 +237,11 @@
       "skill": "kubai-design-tips",
       "from": "kubai087",
       "to": "design/kubai-design-tips"
+    },
+    {
+      "skill": "better-microcopy",
+      "from": "rileycx",
+      "to": "design/craft/better-microcopy"
     }
   ]
 }

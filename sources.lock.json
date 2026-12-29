@@ -11,6 +11,11 @@
       "from": "video-shotcraft",
       "skill": "."
     },
+    "design/craft/better-microcopy": {
+      "digest": "3710382f4899f89cbe1e630c84f42c84c4fd3c928bf3260cfe593fc2df64d9cc",
+      "from": "rileycx",
+      "skill": "better-microcopy"
+    },
     "design/craft/impeccable": {
       "digest": "a2cdda166380d6ac652850719056a2d5a4b1b1180902f04a32dfd59c79d75ac0",
       "from": "pbakaus",
@@ -344,6 +349,12 @@
       "commit": "627cccb231eb9d83bd38ef8bcdbbae0fca7d3048",
       "ref": "main",
       "repo": "https://github.com/pbakaus/impeccable",
+      "resolvedRef": "refs/heads/main"
+    },
+    "rileycx": {
+      "commit": "f9b2acd00367720aee73ebc77cc2619f1fd75f0e",
+      "ref": "main",
+      "repo": "https://github.com/rileycx/better-microcopy",
       "resolvedRef": "refs/heads/main"
     },
     "sorrycc": {
