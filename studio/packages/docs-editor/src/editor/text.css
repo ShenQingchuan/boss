@@ -1260,12 +1260,6 @@
 .doc-fold-button:focus-visible,
 .doc-fold-button[aria-expanded="false"] { opacity: 1; }
 
-.doc-text .doc-heading-folded::after {
-  content: "…";
-  color: var(--doc-muted);
-  margin-left: 0.3em;
-}
-
 /* The empty line's hint */
 .doc-text .doc-empty-hint::before {
   content: attr(data-hint);
