@@ -190,8 +190,6 @@ export function App() {
             route={route}
             workspaces={workspaces}
             activeWorkspace={activeWorkspace}
-            worktrees={activeWorktrees}
-            onRefreshWorktrees={refreshActiveWorktrees}
           />
         }
       >
@@ -211,6 +209,8 @@ export function App() {
                 >
                   <SpecsView
                     wid={activeWid}
+                    worktrees={activeWorktrees}
+                    onRefreshWorktrees={refreshActiveWorktrees}
                     selectedSpecName={
                       route.view === 'specs'
                         ? route.specName
@@ -237,6 +237,8 @@ export function App() {
                 >
                   <EngineeringView
                     wid={activeWid}
+                    worktrees={activeWorktrees}
+                    onRefreshWorktrees={refreshActiveWorktrees}
                     selectedUnit={
                       route.view === 'engineering'
                         ? route.unit
@@ -259,11 +261,18 @@ export function App() {
               {route.view === 'kanban' ? (
                 <KanbanView
                   wid={route.wid}
+                  worktrees={activeWorktrees}
+                  onRefreshWorktrees={refreshActiveWorktrees}
                   selectedCardId={route.cardId}
                   refreshToken={refreshToken}
                 />
               ) : route.view === 'artifacts' ? (
-                <ArtifactsGallery wid={route.wid} refreshToken={refreshToken} />
+                <ArtifactsGallery
+                  wid={route.wid}
+                  worktrees={activeWorktrees}
+                  onRefreshWorktrees={refreshActiveWorktrees}
+                  refreshToken={refreshToken}
+                />
               ) : route.view === 'artifact-host' ? (
                 <ArtifactHost
                   wid={route.wid}

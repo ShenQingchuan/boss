@@ -12,6 +12,7 @@ import {
   type ArtifactScope,
   type ArtifactSummary,
   type ArtifactType,
+  type GitWorktreeItem,
   type SpecListItem,
 } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -24,13 +25,18 @@ import {
   ScopeBadge,
 } from '../components/UiPrimitives.tsx';
 import { LayersIcon, MessageSquareIcon, PlusIcon } from '../components/Icons.tsx';
+import { WorktreeSwitcher } from '../components/WorktreeSwitcher.tsx';
 
 export function ArtifactsGallery({
   wid,
   refreshToken,
+  worktrees = [],
+  onRefreshWorktrees,
 }: {
   wid: string;
   refreshToken: number;
+  worktrees?: GitWorktreeItem[];
+  onRefreshWorktrees?: () => void | Promise<void>;
 }) {
   const t = useT();
   const pushToast = useAppStore((s) => s.pushToast);
@@ -112,10 +118,16 @@ export function ArtifactsGallery({
     <main className="flex-1 overflow-y-auto bw-scroll px-6 py-8 md:px-10">
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center justify-between gap-4 pb-5 flex-wrap">
-          <div className="flex items-center gap-4 flex-wrap">
+          <div className="flex items-center gap-3 flex-wrap">
             <Heading level={1}>
               {t('artifactsTitle')}
             </Heading>
+            <WorktreeSwitcher
+              wid={wid}
+              activeTab="artifacts"
+              worktrees={worktrees}
+              onRefresh={onRefreshWorktrees}
+            />
             <SegmentedControl
               size="sm"
               label={t('artifactScope')}

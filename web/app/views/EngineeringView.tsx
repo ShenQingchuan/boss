@@ -3,12 +3,13 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { TreeList } from '@astryxdesign/core/TreeList';
-import type { EngineeringUnitDetail, EngineeringUnitSummary } from '../../shared/types.ts';
+import type { EngineeringUnitDetail, EngineeringUnitSummary, GitWorktreeItem } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { engineeringHref, kanbanCardHref, navigate, specHref } from '../lib/router.ts';
 import { useAppStore, useT } from '../store/useAppStore.ts';
 import { buildEngineeringTreeItems } from '../components/DocTreeBuilder.tsx';
 import { MarkdownDocEditor } from '../components/MarkdownDocEditor.tsx';
+import { WorktreeSwitcher } from '../components/WorktreeSwitcher.tsx';
 import { EmptyState } from '../components/UiPrimitives.tsx';
 import {
   FileTextIcon,
@@ -22,11 +23,15 @@ export function EngineeringView({
   selectedUnit,
   selectedDoc,
   refreshToken,
+  worktrees = [],
+  onRefreshWorktrees,
 }: {
   wid: string;
   selectedUnit?: string;
   selectedDoc?: string;
   refreshToken: number;
+  worktrees?: GitWorktreeItem[];
+  onRefreshWorktrees?: () => void | Promise<void>;
 }) {
   const t = useT();
   const pushToast = useAppStore((s) => s.pushToast);
@@ -119,7 +124,14 @@ export function EngineeringView({
             leftSidebarOpen ? 'translate-x-0' : '-translate-x-3'
           }`}
         >
-          <div className="p-3 border-b border-[var(--color-border)]">
+          <div className="p-3 border-b border-[var(--color-border)] space-y-2">
+            <WorktreeSwitcher
+              wid={wid}
+              activeTab="engineering"
+              worktrees={worktrees}
+              onRefresh={onRefreshWorktrees}
+              fullWidth
+            />
             <TextInput
               type="search"
               size="sm"

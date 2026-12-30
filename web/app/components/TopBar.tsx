@@ -10,14 +10,13 @@ import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Text } from '@astryxdesign/core/Text';
 import { TopNav } from '@astryxdesign/core/TopNav';
-import type { GitWorktreeItem, WorkspaceSummary } from '../../shared/types.ts';
+import type { WorkspaceSummary } from '../../shared/types.ts';
 import { navigate, workspaceHref, type RouteMatch } from '../lib/router.ts';
 import { useAppStore, useT } from '../store/useAppStore.ts';
 import {
   CheckIcon,
   FileTextIcon,
   FolderOpenIcon,
-  GitBranchIcon,
   HomeIcon,
   KanbanIcon,
   LanguagesIcon,
@@ -33,27 +32,14 @@ function getParentFolderName(dir: string): string {
   return parts.length >= 2 ? parts[parts.length - 2] : dir;
 }
 
-function shortenHomePath(dir: string): string {
-  return dir.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
-}
-
-function formatBranchLabel(branch: string, maxLen = 28): string {
-  if (branch.length <= maxLen) return branch;
-  return `${branch.slice(0, maxLen - 1)}…`;
-}
-
 export function TopBar({
   route,
   workspaces,
   activeWorkspace,
-  worktrees = [],
-  onRefreshWorktrees,
 }: {
   route: RouteMatch;
   workspaces: WorkspaceSummary[];
   activeWorkspace?: WorkspaceSummary;
-  worktrees?: GitWorktreeItem[];
-  onRefreshWorktrees?: () => void | Promise<void>;
 }) {
   const t = useT();
   const theme = useAppStore((s) => s.theme);
@@ -80,10 +66,6 @@ export function TopBar({
 
   const wid = route.view === 'home' ? undefined : route.wid;
   const activeParentId = activeWorkspace?.id ?? wid;
-  const activeWorktree = wid
-    ? worktrees.find((wt) => wt.id === wid) ?? worktrees[0]
-    : undefined;
-  const showWorktreeSwitcher = Boolean(wid && worktrees.length > 1 && activeWorktree);
   const sseVariant =
     sseStatus === 'connected'
       ? 'success'
@@ -186,71 +168,6 @@ export function TopBar({
                 onClick={() => navigate('/')}
               />
             </DropdownMenu>
-            {showWorktreeSwitcher && activeWorktree ? (
-              <DropdownMenu
-                menuWidth={300}
-                button={{
-                  variant: 'secondary',
-                  size: 'sm',
-                  label: formatBranchLabel(activeWorktree.branch),
-                  tooltip: `${activeWorktree.branch} · ${shortenHomePath(activeWorktree.path)}`,
-                  icon: <GitBranchIcon size={14} />,
-                }}
-              >
-                {worktrees.map((wt) => (
-                  <DropdownMenuItem
-                    key={wt.id}
-                    label={
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          title={wt.branch}
-                          className="truncate font-mono text-[12.5px] leading-snug"
-                        >
-                          {wt.branch}
-                        </span>
-                        {wt.isMain ? (
-                          <span className="shrink-0 rounded-[var(--radius-sm)] bg-[var(--color-background-muted)] px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-[var(--color-text-secondary)]">
-                            {t('mainWorktree')}
-                          </span>
-                        ) : wt.detached ? (
-                          <span className="shrink-0 rounded-[var(--radius-sm)] bg-[var(--color-background-muted)] px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-[var(--color-text-secondary)]">
-                            {t('detachedHead')}
-                          </span>
-                        ) : null}
-                      </span>
-                    }
-                    description={
-                      <span
-                        title={wt.path}
-                        className="block truncate font-mono text-[11px] leading-tight"
-                      >
-                        {shortenHomePath(wt.path)}
-                      </span>
-                    }
-                    endContent={wt.id === wid ? <CheckIcon size={14} /> : undefined}
-                    onClick={() => {
-                      if (wt.id !== wid) {
-                        navigate(workspaceHref(wt.id, activeTab));
-                      }
-                    }}
-                  />
-                ))}
-                {onRefreshWorktrees ? (
-                  <>
-                    <DropdownMenuDivider />
-                    <DropdownMenuItem
-                      icon={<RotateCwIcon size={13} />}
-                      label={
-                        <span className="text-[12.5px] leading-snug">
-                          {t('refreshWorktrees')}
-                        </span>
-                      }
-                      onClick={() => void onRefreshWorktrees()}
-                    />
-                  </>
-                ) : null}
-              </DropdownMenu>
-            ) : null}
           </div>
         ) : undefined
       }

@@ -9,6 +9,7 @@ import {
   ARTIFACT_TYPES,
   SPEC_STATUSES,
   type ArtifactType,
+  type GitWorktreeItem,
   type SpecDetail,
   type SpecListItem,
   type SpecStatus,
@@ -20,17 +21,22 @@ import { buildSpecsTreeItems } from '../components/DocTreeBuilder.tsx';
 import { AppDialog, EmptyState } from '../components/UiPrimitives.tsx';
 import { FileTextIcon, SearchIcon } from '../components/Icons.tsx';
 import { SpecDetailPane } from './SpecDetailPane.tsx';
+import { WorktreeSwitcher } from '../components/WorktreeSwitcher.tsx';
 
 export function SpecsView({
   wid,
   selectedSpecName,
   selectedDoc,
   refreshToken,
+  worktrees = [],
+  onRefreshWorktrees,
 }: {
   wid: string;
   selectedSpecName?: string;
   selectedDoc?: string;
   refreshToken: number;
+  worktrees?: GitWorktreeItem[];
+  onRefreshWorktrees?: () => void | Promise<void>;
 }) {
   const t = useT();
   const pushToast = useAppStore((s) => s.pushToast);
@@ -174,6 +180,13 @@ export function SpecsView({
           }`}
         >
           <div className="p-3 border-b border-[var(--color-border)] space-y-2">
+            <WorktreeSwitcher
+              wid={wid}
+              activeTab="specs"
+              worktrees={worktrees}
+              onRefresh={onRefreshWorktrees}
+              fullWidth
+            />
             <TextInput
               type="search"
               size="sm"

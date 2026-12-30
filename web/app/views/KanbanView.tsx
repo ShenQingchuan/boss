@@ -7,6 +7,7 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { Token } from '@astryxdesign/core/Token';
 import {
   KANBAN_LANE_IDS,
+  type GitWorktreeItem,
   type KanbanHistoryResponse,
   type KanbanLaneId,
   type KanbanStateResponse,
@@ -26,15 +27,20 @@ import {
 } from '../components/Icons.tsx';
 import { KanbanCardDrawer } from './KanbanCardDrawer.tsx';
 import { CreateCardModal, KanbanHistoryDrawer } from './KanbanModals.tsx';
+import { WorktreeSwitcher } from '../components/WorktreeSwitcher.tsx';
 
 export function KanbanView({
   wid,
   selectedCardId,
   refreshToken,
+  worktrees = [],
+  onRefreshWorktrees,
 }: {
   wid: string;
   selectedCardId?: string;
   refreshToken: number;
+  worktrees?: GitWorktreeItem[];
+  onRefreshWorktrees?: () => void | Promise<void>;
 }) {
   const t = useT();
   const pushToast = useAppStore((s) => s.pushToast);
@@ -113,18 +119,31 @@ export function KanbanView({
 
   if (!state?.initialized) {
     return (
-      <EmptyState
-        icon={<KanbanIcon size={24} />}
-        title={t('kanbanNotInitTitle')}
-        description={t('kanbanNotInitDesc')}
-        action={
-          <Button
-            variant="primary"
-            label={t('initKanban')}
-            onClick={() => void handleInit()}
-          />
-        }
-      />
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[var(--color-background-body)]">
+        {worktrees.length > 1 ? (
+          <div className="shrink-0 px-5 py-3 border-b border-[var(--color-border)] bg-[var(--color-background-surface)] flex items-center gap-3">
+            <Heading level={1}>{t('kanbanTitle')}</Heading>
+            <WorktreeSwitcher
+              wid={wid}
+              activeTab="kanban"
+              worktrees={worktrees}
+              onRefresh={onRefreshWorktrees}
+            />
+          </div>
+        ) : null}
+        <EmptyState
+          icon={<KanbanIcon size={24} />}
+          title={t('kanbanNotInitTitle')}
+          description={t('kanbanNotInitDesc')}
+          action={
+            <Button
+              variant="primary"
+              label={t('initKanban')}
+              onClick={() => void handleInit()}
+            />
+          }
+        />
+      </div>
     );
   }
 
@@ -142,6 +161,12 @@ export function KanbanView({
           <Heading level={1}>
             {state.board.projectName || t('kanbanTitle')}
           </Heading>
+          <WorktreeSwitcher
+            wid={wid}
+            activeTab="kanban"
+            worktrees={worktrees}
+            onRefresh={onRefreshWorktrees}
+          />
           <Badge
             variant="neutral"
             label={state.board.mode === 'parallel' ? t('modeParallel') : t('modeSerial')}
