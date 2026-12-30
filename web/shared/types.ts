@@ -18,12 +18,32 @@ export interface WorkspaceRegistryFile {
   workspaces: Record<string, WorkspaceRecord>;
 }
 
+export interface GitWorktreeItem {
+  id: string;
+  path: string;
+  branch: string;
+  head?: string;
+  detached: boolean;
+  isMain: boolean;
+  dirName: string;
+}
+
 export interface WorkspaceSummary extends WorkspaceRecord {
   exists: boolean;
   specCount: number;
   artifactCount: number;
   kanbanCardCount: number;
   kanbanInitialized: boolean;
+  gitBranch?: string;
+  worktreeCount?: number;
+  worktrees?: GitWorktreeItem[];
+}
+
+export interface WorkspaceWorktreesResponse {
+  workspaceId: string;
+  parentWorkspaceId: string;
+  projectName: string;
+  worktrees: GitWorktreeItem[];
 }
 
 export interface HealthResponse {

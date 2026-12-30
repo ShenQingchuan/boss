@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, closeSync, unlinkSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { WorkspaceRecord, WorkspaceRegistryFile } from '@shared/types';
+import { listGitWorktrees } from './git-worktrees.ts';
 import { HttpError, isoNow, readJsonSafe, safeRealpath, slugify, writeJsonAtomic } from './util.ts';
 
 export function deriveWorkspaceId(projectDir: string): { id: string; canonical: string } {
@@ -94,9 +95,38 @@ export class WorkspaceRegistry {
     );
   }
 
-  get(id: string): WorkspaceRecord | null {
+  resolveWithParent(id: string): {
+    record: WorkspaceRecord;
+    parent: WorkspaceRecord;
+    isWorktree: boolean;
+  } | null {
     const data = this.read();
-    return data.workspaces[id] ?? null;
+    const direct = data.workspaces[id];
+    if (direct) {
+      return { record: direct, parent: direct, isWorktree: false };
+    }
+    for (const parent of Object.values(data.workspaces)) {
+      const worktrees = listGitWorktrees(parent.projectDir);
+      const hit = worktrees.find((wt) => wt.id === id);
+      if (hit) {
+        return {
+          record: {
+            id: hit.id,
+            name: parent.name,
+            projectDir: hit.path,
+            createdAt: parent.createdAt,
+            lastOpenedAt: parent.lastOpenedAt,
+          },
+          parent,
+          isWorktree: true,
+        };
+      }
+    }
+    return null;
+  }
+
+  get(id: string): WorkspaceRecord | null {
+    return this.resolveWithParent(id)?.record ?? null;
   }
 
   require(id: string): WorkspaceRecord {
@@ -105,12 +135,48 @@ export class WorkspaceRegistry {
     return ws;
   }
 
+  listAllAccessible(): WorkspaceRecord[] {
+    const seen = new Set<string>();
+    const out: WorkspaceRecord[] = [];
+    for (const parent of this.list()) {
+      if (!seen.has(parent.id)) {
+        seen.add(parent.id);
+        out.push(parent);
+      }
+      for (const wt of listGitWorktrees(parent.projectDir)) {
+        if (seen.has(wt.id)) continue;
+        seen.add(wt.id);
+        out.push({
+          id: wt.id,
+          name: parent.name,
+          projectDir: wt.path,
+          createdAt: parent.createdAt,
+          lastOpenedAt: parent.lastOpenedAt,
+        });
+      }
+    }
+    return out;
+  }
+
   findByPath(projectDir: string): WorkspaceRecord | null {
     const { id, canonical } = deriveWorkspaceId(projectDir);
     const data = this.read();
     if (data.workspaces[id]) return data.workspaces[id]!;
     for (const rec of Object.values(data.workspaces)) {
       if (safeRealpath(rec.projectDir) === canonical) return rec;
+    }
+    for (const parent of Object.values(data.workspaces)) {
+      const worktrees = listGitWorktrees(parent.projectDir);
+      const hit = worktrees.find((wt) => wt.id === id || safeRealpath(wt.path) === canonical);
+      if (hit) {
+        return {
+          id: hit.id,
+          name: parent.name,
+          projectDir: hit.path,
+          createdAt: parent.createdAt,
+          lastOpenedAt: parent.lastOpenedAt,
+        };
+      }
     }
     return null;
   }

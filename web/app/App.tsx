@@ -3,7 +3,7 @@ import { AppShell } from '@astryxdesign/core/AppShell';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Theme } from '@astryxdesign/core/theme';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
-import type { WorkspaceSummary } from '../shared/types.ts';
+import type { GitWorktreeItem, WorkspaceSummary } from '../shared/types.ts';
 import { api, subscribeWorkspaceEvents } from './lib/api.ts';
 import { navigate, parseRoute, type RouteMatch } from './lib/router.ts';
 import { useAppStore } from './store/useAppStore.ts';
@@ -35,6 +35,10 @@ export function App() {
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [worktreesByWid, setWorktreesByWid] = useState<{ wid: string; items: GitWorktreeItem[] }>({
+    wid: '',
+    items: [],
+  });
 
   // Remember last visited spec/engineering selection per workspace so keep-alive views resume seamlessly
   const [mountedViews, setMountedViews] = useState<{ wid: string; specs: boolean; engineering: boolean }>({
@@ -92,7 +96,43 @@ export function App() {
   }, [refreshWorkspaces]);
 
   const activeWid = route.view === 'home' ? undefined : route.wid;
-  const activeWorkspace = activeWid ? workspaces.find((w) => w.id === activeWid) : undefined;
+  const activeWorkspace = activeWid
+    ? workspaces.find((w) => w.id === activeWid)
+      ?? workspaces.find((w) => w.worktrees?.some((wt) => wt.id === activeWid))
+    : undefined;
+
+  const refreshActiveWorktrees = useCallback(async () => {
+    if (!activeWid) return;
+    try {
+      const res = await api.listWorktrees(activeWid, true);
+      setWorktreesByWid({ wid: activeWid, items: res.worktrees });
+    } catch {
+      // keep existing worktrees snapshot
+    }
+  }, [activeWid]);
+
+  useEffect(() => {
+    if (!activeWid) return;
+    let cancelled = false;
+    void api
+      .listWorktrees(activeWid, true)
+      .then((res) => {
+        if (!cancelled) {
+          setWorktreesByWid({ wid: activeWid, items: res.worktrees });
+        }
+      })
+      .catch(() => {
+        // fallback to workspace summary snapshot
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWid]);
+
+  const activeWorktrees =
+    activeWid && worktreesByWid.wid === activeWid
+      ? worktreesByWid.items
+      : (activeWorkspace?.worktrees ?? []);
 
   useEffect(() => {
     if (!activeWid) {
@@ -150,6 +190,8 @@ export function App() {
             route={route}
             workspaces={workspaces}
             activeWorkspace={activeWorkspace}
+            worktrees={activeWorktrees}
+            onRefreshWorktrees={refreshActiveWorktrees}
           />
         }
       >

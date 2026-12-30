@@ -19,6 +19,7 @@ import {
   FileTextIcon,
   FolderIcon,
   FolderPlusIcon,
+  GitBranchIcon,
   KanbanIcon,
   LayersIcon,
   LayoutGridIcon,
@@ -229,6 +230,15 @@ export function WorkspaceSwitcher({
                           <KanbanIcon size={13} />
                           <span>{ws.kanbanCardCount}</span>
                         </span>
+                        {(ws.worktreeCount ?? 0) > 1 ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 text-[12px] leading-none"
+                            title={`${ws.worktreeCount} ${t('worktreesLabel')}`}
+                          >
+                            <GitBranchIcon size={13} />
+                            <span>{ws.worktreeCount}</span>
+                          </span>
+                        ) : null}
                       </div>
                       <span className="text-[var(--color-icon-secondary)] group-hover:text-[var(--color-icon-primary)] transition-colors">
                         <ArrowUpRightIcon size={14} />
@@ -293,6 +303,15 @@ export function WorkspaceSwitcher({
                       <KanbanIcon size={13} />
                       <span>{ws.kanbanCardCount}</span>
                     </span>
+                    {(ws.worktreeCount ?? 0) > 1 ? (
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[12px] leading-none"
+                        title={`${ws.worktreeCount} ${t('worktreesLabel')}`}
+                      >
+                        <GitBranchIcon size={13} />
+                        <span>{ws.worktreeCount}</span>
+                      </span>
+                    ) : null}
                   </div>
 
                   <div className="bw-danger-icon opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">

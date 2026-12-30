@@ -38,6 +38,7 @@ import {
 import { getSpecDetail, listSpecs, resolveSpecDocPath, resolveSpecStaticFile, updateSpec } from './specs.ts';
 import { isNudgeReady } from './antigravity/nudge.ts';
 import { listAvailableModels } from './antigravity/starter.ts';
+import { listGitWorktrees } from './git-worktrees.ts';
 import { sessionKeyOf } from './inbox.ts';
 import { HttpError, isLoopbackOrigin } from './util.ts';
 import { readBodyJson, sendFile, sendJson, type ApiDeps } from './http-helpers.ts';
@@ -64,6 +65,8 @@ function workspaceSummary(
   const kanban = getKanbanState(rec.projectDir, eng);
   const artifacts = listArtifacts(rec.projectDir);
   const specs = listSpecs(rec.projectDir, artifacts, kanban.cards, eng);
+  const worktrees = listGitWorktrees(rec.projectDir);
+  const currentWt = worktrees.find((wt) => wt.id === rec.id);
   return {
     ...rec,
     exists: true,
@@ -71,6 +74,8 @@ function workspaceSummary(
     artifactCount: artifacts.length,
     kanbanCardCount: kanban.cards.length,
     kanbanInitialized: kanban.initialized,
+    ...(currentWt ? { gitBranch: currentWt.branch } : {}),
+    ...(worktrees.length > 0 ? { worktreeCount: worktrees.length, worktrees } : {}),
   };
 }
 
@@ -131,7 +136,7 @@ export async function handleApiRequest(
       const fileRel = tail.slice(1).map(decodeURIComponent).join('/') || 'index.html';
       const parsed = parseArtifactId(rawId);
       if (!parsed) throw new HttpError(400, 'Invalid artifact id', 'invalid_id');
-      for (const ws of deps.registry.list()) {
+      for (const ws of deps.registry.listAllAccessible()) {
         try {
           const art = resolveArtifact(ws.projectDir, parsed.scope, parsed.slug, parsed.specName);
           const { path } = readArtifactFile(art.root, fileRel);
@@ -197,7 +202,7 @@ export async function handleApiRequest(
     if (method === 'POST' && replyMatch) {
       const cid = decodeURIComponent(replyMatch[1]!);
       const body = await readBodyJson(req);
-      for (const ws of deps.registry.list()) {
+      for (const ws of deps.registry.listAllAccessible()) {
         const found = findThreadById(listArtifacts(ws.projectDir), cid);
         if (found) {
           const thread = patchCommentThread(found.artifact.root, cid, {
@@ -259,6 +264,19 @@ export async function handleApiRequest(
       return true;
     }
     const ws = deps.registry.require(wid);
+
+    if (method === 'GET' && sub === '/worktrees') {
+      const resolved = deps.registry.resolveWithParent(wid);
+      const fresh = url.searchParams.get('fresh') === '1';
+      const worktrees = listGitWorktrees(ws.projectDir, { fresh });
+      sendJson(res, 200, {
+        workspaceId: ws.id,
+        parentWorkspaceId: resolved?.parent.id ?? ws.id,
+        projectName: resolved?.parent.name ?? ws.name,
+        worktrees,
+      });
+      return true;
+    }
 
     if (method === 'GET' && sub === '/events') {
       deps.events.subscribe(ws.id, ws.projectDir, res);

@@ -23,6 +23,7 @@ import type {
   WorkspaceEvent,
   WorkspaceRecord,
   WorkspaceSummary,
+  WorkspaceWorktreesResponse,
 } from '../../shared/types.ts';
 
 export class ApiError extends Error {
@@ -87,6 +88,10 @@ export const api = {
     }),
   deleteWorkspace: (wid: string) =>
     req<{ ok: boolean }>(`/api/workspaces/${encodeURIComponent(wid)}`, { method: 'DELETE' }),
+  listWorktrees: (wid: string, fresh?: boolean) =>
+    req<WorkspaceWorktreesResponse>(
+      `/api/workspaces/${encodeURIComponent(wid)}/worktrees${fresh ? '?fresh=1' : ''}`,
+    ),
   browseFs: (params?: { path?: string; showHidden?: boolean; query?: string }) => {
     const qs = new URLSearchParams();
     if (params?.path) qs.set('path', params.path);
