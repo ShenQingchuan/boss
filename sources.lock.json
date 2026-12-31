@@ -21,6 +21,21 @@
       "from": "pbakaus",
       "skill": "impeccable"
     },
+    "design/cuvii-design-theory/controls": {
+      "digest": "a423a831b327e0361601f787b6d4ca33dbd71162d5b5d85c1587dbacc40c6799",
+      "from": "thecuvii",
+      "skill": "controls"
+    },
+    "design/cuvii-design-theory/typography": {
+      "digest": "105c21f27868a9609b68b79b9b628385a4c6db9cbc2d66fc651b8e46368bc9b3",
+      "from": "thecuvii",
+      "skill": "typography"
+    },
+    "design/cuvii-design-theory/wording": {
+      "digest": "412836a8d674a425757aa3fa4ccb44f1cebdb70377e659d860f84a96c15de1d9",
+      "from": "thecuvii",
+      "skill": "wording"
+    },
     "design/kubai-design-tips": {
       "digest": "9eb9a06a2832759e6b8526bf4b0ab314a11cebdcf7bf23d25110601402cc52db",
       "from": "kubai087",
@@ -362,6 +377,12 @@
       "ref": "master",
       "repo": "https://github.com/sorrycc/skills",
       "resolvedRef": "refs/heads/master"
+    },
+    "thecuvii": {
+      "commit": "bfd1155ea9e5fb74a88d96662531346dcced44e5",
+      "ref": "main",
+      "repo": "https://github.com/thecuvii/skills",
+      "resolvedRef": "refs/heads/main"
     },
     "vercel-labs": {
       "commit": "e8d8cd2531f4b945c2d442b23cdadad7f80d3b80",

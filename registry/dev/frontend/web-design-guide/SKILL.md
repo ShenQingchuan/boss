@@ -15,7 +15,9 @@ description: 前端界面设计种子入口（Web Design Guide）：提供业务
 
 | 需求场景 | 目标技能 | 定位命令 |
 | :--- | :--- | :--- |
-| 字体排版设计决策（层级、亲密性、行宽行高、版面灰度、选字、x-height、中英混排） | `/design-typography` | `boss show-skill design-typography` |
+| 字体排版设计决策（层级、亲密性、密集 UI 字阶、行宽行高、字距灰度、字体加载与 x-height） | `/typography` | `boss show-skill typography` |
+| 交互控件行为与可用性（点击热区、焦点环、表单校验时机、防抖动、移动端键盘与加载态） | `/controls` | `boss show-skill controls` |
+| 产品界面文案与中文本地化（按钮动词匹配行为、报错下一步引导、确认弹窗与状态文案） | `/wording` | `boss show-skill wording` |
 | CJK 现代 CSS 工程基线与跨浏览器避坑（行首禁则、BudouX、Safari 缺陷、代码块重置） | `/cjk-css-typography` | `boss show-skill cjk-css-typography` |
 | 完整前端设计、视觉审计与多轮界面打磨命令流 | `/impeccable` | `boss show-skill impeccable` |
 | 界面质感细节诊断、具体组件/动效规则与参数（Vibe Design Tips 全部技巧，支持按症状、期号或名称定位） | `/kubai-design-tips` | `boss show-skill kubai-design-tips` |
@@ -39,7 +41,7 @@ description: 前端界面设计种子入口（Web Design Guide）：提供业务
 ### 第一步：先出简练的 Design Plan
 动手编码前，快速定好精简的决策清单：
 - **色彩（Color）**：4~6 个带明确语义命名的十六进制基础调色板（Hex values）；
-- **字体（Type）**：1~2 套字体及其分工角色（具体层级、灰度与选字见 `/design-typography`）；
+- **字体（Type）**：1~2 套字体及其分工角色（具体层级、灰度与选字见 `/typography`）；
 - **版面布局（Layout）**：用 1~2 句话说明布局思路与对齐规范，配简明 ASCII 线框图推演；
 - **灵魂原则（Principles）**：用 1~2 句话写明“是什么让这个页面与众不同”。
 
@@ -84,7 +86,7 @@ description: 前端界面设计种子入口（Web Design Guide）：提供业务
 
 ## 五、界面文案设计指南
 
-> *注：本节为当前暂驻规范，待 `Notes by Cuvii` 的 Wording 专题上线后将整体迁入 `design/fundamentals/design-wording`。*
+> *注：本节保留最小文案底线；涉及具体按钮动词、确认/撤销弹窗、报错引导与中文本地化细则时，请配合读取 `/wording`（`boss show-skill wording`）。*
 
 界面文字只有一个使命：**让产品更好懂、更好用**，不是填充空白的装饰品。
 

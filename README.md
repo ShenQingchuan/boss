@@ -647,6 +647,7 @@ Boss Web、Artifacts Studio 与技能库得益于以下优秀的开源项目，�
 - [vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser) —— Vercel Labs
 - [Vincentwei1021/video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft) —— Wei Yihao
 - [kubai087/vibedesign-skills](https://github.com/kubai087/vibedesign-skills) —— Kubai（[Vibe Design Tips](https://vibedesign.tips)）
+- [thecuvii/skills](https://github.com/thecuvii/skills) —— Cuvii（[Notes by Cuvii](https://cuvii.dev/notes/zh/)）
 
 ## 许可
 
