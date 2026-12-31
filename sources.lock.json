@@ -7,7 +7,7 @@
       "skill": "design-playful-app-icons"
     },
     "artwork/video-shotcraft": {
-      "digest": "95cf562eac68f6bfca9001f268ea401059a66c7f941289b5a92cc6c514c2def5",
+      "digest": "8a8b180ddac87d265a335bc72edc6f4faa305d05dd8a171be8baafe31f2c2f4d",
       "from": "video-shotcraft",
       "skill": "."
     },
@@ -132,7 +132,7 @@
       "skill": "wrangler"
     },
     "fast-ships/void": {
-      "digest": "e088c297d45178f68a1c1c9ba9dfb1db77326dd8bd04f3d4479d94653e84c02d",
+      "digest": "277b570b997c1a612f6df09589fa4a45248899d5892dabb88815d815de7642c7",
       "from": "voidzero",
       "skill": "void"
     },
@@ -304,7 +304,7 @@
   },
   "sources": {
     "antfu": {
-      "commit": "33347c73b1227a4e15ee653fc4d617ac2e820b86",
+      "commit": "ede3e3c9619ba541bad4dd722d5d00cb492e8dff",
       "ref": "main",
       "repo": "https://github.com/antfu/skills",
       "resolvedRef": "refs/heads/main"
@@ -346,7 +346,7 @@
       "resolvedRef": "refs/heads/main"
     },
     "pbakaus": {
-      "commit": "627cccb231eb9d83bd38ef8bcdbbae0fca7d3048",
+      "commit": "98b3a9d307d5e2477bac5fba66b557c8728bf3ad",
       "ref": "main",
       "repo": "https://github.com/pbakaus/impeccable",
       "resolvedRef": "refs/heads/main"
@@ -364,19 +364,19 @@
       "resolvedRef": "refs/heads/master"
     },
     "vercel-labs": {
-      "commit": "e461e8e92fc8b90d1952259f52b0351045ee6594",
+      "commit": "e8d8cd2531f4b945c2d442b23cdadad7f80d3b80",
       "ref": "main",
       "repo": "https://github.com/vercel-labs/agent-browser",
       "resolvedRef": "refs/heads/main"
     },
     "video-shotcraft": {
-      "commit": "ab34074c46f78e9bce3ea8455203d5c684f136eb",
+      "commit": "7c8f06b6720833a48809f2201d8085b78fa4a486",
       "ref": "main",
       "repo": "https://github.com/Vincentwei1021/video-shotcraft",
       "resolvedRef": "refs/heads/main"
     },
     "voidzero": {
-      "commit": "12780a1c640afa5f2dd8944436681a103f7de5b8",
+      "commit": "98f3772559e1484fbbf2f87116194b2756630e39",
       "ref": "main",
       "repo": "https://github.com/voidzero-dev/void",
       "resolvedRef": "refs/heads/main"
