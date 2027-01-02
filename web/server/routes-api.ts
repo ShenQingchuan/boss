@@ -172,8 +172,9 @@ export async function handleApiRequest(
       ];
       const workspaceIds: string[] = [];
       for (const p of paths) {
-        const ws = deps.registry.findByPath(p);
-        if (ws && !workspaceIds.includes(ws.id)) workspaceIds.push(ws.id);
+        for (const ws of deps.registry.findMatchingPaths(p)) {
+          if (!workspaceIds.includes(ws.id)) workspaceIds.push(ws.id);
+        }
       }
       if (session) {
         deps.sessionBindings.set(session, {
@@ -182,8 +183,12 @@ export async function handleApiRequest(
           workspace: paths[0],
           workspaceIds,
         });
+        deps.persistSessionBindings?.();
         const key = sessionKeyOf('antigravity', session);
-        for (const wid of workspaceIds) deps.wake.inbox.adoptUnowned(key, { workspaceId: wid });
+        for (const wid of workspaceIds) {
+          deps.wake.inbox.adoptUnowned(key, { workspaceId: wid });
+          deps.events.emit(wid, 'session');
+        }
       }
       sendJson(res, 200, { ok: true, workspaceIds });
       return true;
@@ -222,31 +227,34 @@ export async function handleApiRequest(
       const body = (await readBodyJson(req)) as unknown as DaemonHookRequest;
       const session = body.session?.trim() || null;
       const key = sessionKeyOf('antigravity', session);
-      let workspaceId: string | undefined;
+      const workspaceIds: string[] = [];
       const candidates = [
         ...(body.workspacePaths ?? []),
         ...(body.workspace ? [body.workspace] : []),
         ...(body.cwd ? [body.cwd] : []),
       ];
       for (const p of candidates) {
-        const ws = deps.registry.findByPath(p);
-        if (ws) {
-          workspaceId = ws.id;
-          break;
+        for (const ws of deps.registry.findMatchingPaths(p)) {
+          if (!workspaceIds.includes(ws.id)) workspaceIds.push(ws.id);
         }
       }
+      const workspaceId = workspaceIds[0];
       if (session) {
         deps.sessionBindings.set(session, {
           harness: 'antigravity',
           session,
           workspace: candidates[0],
-          workspaceIds: workspaceId ? [workspaceId] : [],
+          workspaceIds,
         });
-        if (workspaceId) deps.wake.inbox.adoptUnowned(key, { workspaceId });
+        deps.persistSessionBindings?.();
+        for (const wid of workspaceIds) {
+          deps.wake.inbox.adoptUnowned(key, { workspaceId: wid });
+          deps.events.emit(wid, 'session');
+        }
       }
       if (body.event === 'Stop' && body.reply) {
         deps.wake.recordReply(key, body.reply);
-        if (workspaceId) deps.events.emit(workspaceId, 'session');
+        for (const wid of workspaceIds) deps.events.emit(wid, 'session');
       }
       const items = body.take === false ? deps.wake.inbox.peek(key) : deps.wake.inbox.drain(key);
       sendJson(res, 200, { ok: true, messages: items.map((i) => i.text), workspaceId });

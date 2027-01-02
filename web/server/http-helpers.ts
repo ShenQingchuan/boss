@@ -28,6 +28,7 @@ export interface ApiDeps {
   docBridge: DocBridgeManager;
   wake: WakeRouter;
   sessionBindings: Map<string, SessionRef & { workspaceIds: string[] }>;
+  persistSessionBindings?: () => void;
 }
 
 export function sendJson(res: ServerResponse, status: number, payload: unknown): void {

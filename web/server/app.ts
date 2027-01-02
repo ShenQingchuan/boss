@@ -16,7 +16,7 @@ import { handleMcpRequest } from './mcp-server.ts';
 import { handleApiRequest, type ApiDeps } from './routes-api.ts';
 import { WorkspaceEventsHub } from './sse.ts';
 import { TypeServerSupervisor } from './type-servers.ts';
-import { ensureContainedPath, isLoopbackOrigin, mimeTypeOf } from './util.ts';
+import { ensureContainedPath, isLoopbackOrigin, mimeTypeOf, readJsonSafe, writeJsonAtomic } from './util.ts';
 import { WakeRouter } from './wake-router.ts';
 import { WorkspaceRegistry } from './workspaces.ts';
 import type { NudgeOptions } from './antigravity/nudge.ts';
@@ -68,7 +68,19 @@ export function createBossWebApp(options: BossWebServerOptions): BossWebApp {
   const studio = new TypeServerSupervisor(options.bossRoot, daemonUrl, log);
   const docBridge = new DocBridgeManager(options.bossRoot, studio, events, log);
   docBridgeRef = docBridge;
+  const sessionBindingsPath = join(options.bossRoot, '.local', 'boss-web', 'session-bindings.json');
   const sessionBindings = new Map<string, SessionRef & { workspaceIds: string[] }>();
+  const savedBindings = readJsonSafe<Record<string, SessionRef & { workspaceIds: string[] }>>(sessionBindingsPath, {});
+  for (const [k, v] of Object.entries(savedBindings)) {
+    if (v && typeof v.session === 'string' && Array.isArray(v.workspaceIds)) {
+      sessionBindings.set(k, v);
+    }
+  }
+  const persistSessionBindings = () => {
+    const obj: Record<string, SessionRef & { workspaceIds: string[] }> = {};
+    for (const [k, v] of sessionBindings.entries()) obj[k] = v;
+    writeJsonAtomic(sessionBindingsPath, obj);
+  };
   const assetCache = new Map<string, { raw: Buffer; gzip?: Buffer; mtimeMs: number }>();
 
   const readCachedAsset = (filePath: string, compressible: boolean) => {
@@ -98,6 +110,7 @@ export function createBossWebApp(options: BossWebServerOptions): BossWebApp {
     docBridge,
     wake,
     sessionBindings,
+    persistSessionBindings,
   };
 
   const server = createServer(async (req, res) => {

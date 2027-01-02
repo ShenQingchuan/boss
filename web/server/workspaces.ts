@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, closeSync, unlinkSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import type { WorkspaceRecord, WorkspaceRegistryFile } from '@shared/types';
 import { listGitWorktrees } from './git-worktrees.ts';
 import { HttpError, isoNow, readJsonSafe, safeRealpath, slugify, writeJsonAtomic } from './util.ts';
@@ -179,6 +179,31 @@ export class WorkspaceRegistry {
       }
     }
     return null;
+  }
+
+  /**
+   * Matches all accessible workspaces that equal `candidatePath`, contain `candidatePath`
+   * (e.g. cwd in a subfolder), or live inside `candidatePath` (e.g. multi-repo workspace root).
+   */
+  findMatchingPaths(candidatePath: string): WorkspaceRecord[] {
+    if (!candidatePath || typeof candidatePath !== 'string') return [];
+    const { canonical } = deriveWorkspaceId(candidatePath);
+    const prefix = canonical.endsWith(sep) ? canonical : `${canonical}${sep}`;
+    const out: WorkspaceRecord[] = [];
+    const seen = new Set<string>();
+    for (const rec of this.listAllAccessible()) {
+      const recPath = safeRealpath(rec.projectDir);
+      const recPrefix = recPath.endsWith(sep) ? recPath : `${recPath}${sep}`;
+      const matches =
+        recPath === canonical ||
+        canonical.startsWith(recPrefix) ||
+        recPath.startsWith(prefix);
+      if (matches && !seen.has(rec.id)) {
+        seen.add(rec.id);
+        out.push(rec);
+      }
+    }
+    return out;
   }
 
   register(projectDir: string, name?: string): WorkspaceRecord {
