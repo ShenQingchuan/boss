@@ -81,6 +81,17 @@ boss service logs web -n 50
 - `ArtifactComments`：读取、回复、解决或重开评论线程（`read`、`reply`、`resolve`、`reopen`）。
 - `ShowArtifact`：在 Antigravity 侧边栏（`aux_pane` / `global`）直接内嵌 Boss Web Artifacts 视图。
 
+---
+
+## 五、`page` HTML 状态持久化（`data-boss-state` / `window.bossState`）
+
+Boss Web 为 `page` Artifact 默认开启 `capabilities.db = true`，并自动注入声明式状态持久化（写入 `<artifact>/db/state/default.json`）：
+
+- **选项按钮 / 卡片 / Tab**：加 `data-boss-state="<key>" data-boss-value="<val>"`，点击自动落盘并同步 `data-boss-selected="true"` / `aria-pressed="true"` / `.is-boss-selected`。
+- **表单控件**：`<input>` / `<select>` / `<textarea>` 加 `data-boss-state="<key>"`，自动恢复与防抖落盘。
+- **脚本 API**：`window.bossState`（`ready` / `get` / `set` / `patch` / `onChange`），并派发 `boss:statechange` 事件；可通过 `<meta name="boss:state-doc" content="state/custom">` 覆盖默认文档路径。
+- **Agent 实时读取**：调用 `ArtifactData { action: "get", artifactId: "...", collection: "state", docId: "default" }` 即可直接读到用户在 HTML 里的选择。
+
 用户在 Boss Web 评论线程中点击 **Send to agent** 后，评论会经插件钩子 `boss-artifacts-comments`（`SessionStart` / `PreInvocation` / `Stop`）投递至当前 Antigravity 会话；Agent 处理完毕后调用 `ArtifactComments { action: "reply" }` 即可回显到浏览器。
 
 > 插件仅暴露 MCP 与评论钩子，不会向 `~/.gemini/config/plugins/boss/` 写入 `skills/` 目录，保持单一入口路由与零平铺技能泄露。

@@ -269,6 +269,7 @@ export function createArtifact(projectDir: string, input: CreateArtifactInput): 
     title,
     createdAt: now,
     updatedAt: now,
+    capabilities: input.type === 'page' ? { db: true } : undefined,
     openArtifacts: input.type === 'page' ? { style: 'page' } : undefined,
   });
   writeJsonAtomic(join(dir, 'comments.json'), []);

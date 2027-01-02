@@ -14,6 +14,7 @@
  */
 
 import type { FrameBoot } from '../wire.ts';
+import { installBossState } from './boss-state.ts';
 
 (() => {
   'use strict';
@@ -1931,4 +1932,6 @@ import type { FrameBoot } from '../wire.ts';
     addEventListener('error', onEarlyError);
     addEventListener('unhandledrejection', onEarlyRejection);
   }
+
+  installBossState();
 })();

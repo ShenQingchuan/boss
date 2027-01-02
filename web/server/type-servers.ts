@@ -7,7 +7,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ArtifactSummary, ArtifactType } from '@shared/types';
 
@@ -265,6 +265,20 @@ export class TypeServerSupervisor {
     artifact: ArtifactSummary,
     options: { viewerUrl: string; shellOrigin: string; lang?: string; workspaceId?: string },
   ): Promise<OpenedArtifactPage> {
+    if (artifact.type === 'page') {
+      const manifestPath = join(artifact.root, '.artifact.json');
+      try {
+        if (existsSync(manifestPath)) {
+          const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
+          if (!Object.prototype.hasOwnProperty.call(manifest, 'capabilities')) {
+            manifest.capabilities = { db: true };
+            writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+          }
+        }
+      } catch {
+        /* ignore malformed manifest */
+      }
+    }
     const sid = studioArtifactId(artifact.root);
     if (options.workspaceId) {
       this.artifactMap.set(sid, {
