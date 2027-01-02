@@ -14,12 +14,14 @@ import { api } from '../lib/api.ts';
 import { useAppStore, useT } from '../store/useAppStore.ts';
 import {
   CircleCheckIcon,
+  InspectElementIcon,
   MessageSquareIcon,
   RotateCcwIcon,
   SendIcon,
   SparklesIcon,
   XIcon,
 } from './Icons.tsx';
+import type { InspectedElement } from './StudioBridge.ts';
 
 function formatTime(iso: string): string {
   try {
@@ -36,6 +38,11 @@ export function AskPane({
   slug,
   specName,
   refreshToken,
+  canInspect = false,
+  inspecting = false,
+  selectedElement = null,
+  onToggleInspect,
+  onClearElement,
   onClose,
 }: {
   wid: string;
@@ -43,6 +50,11 @@ export function AskPane({
   slug: string;
   specName?: string;
   refreshToken: number;
+  canInspect?: boolean;
+  inspecting?: boolean;
+  selectedElement?: InspectedElement | null;
+  onToggleInspect?: () => void;
+  onClearElement?: () => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -81,8 +93,19 @@ export function AskPane({
       const res = await api.createComment(wid, scope, slug, specName, {
         text,
         sendToAgent,
+        ...(selectedElement
+          ? {
+              anchor: {
+                selector: selectedElement.selector,
+                label: selectedElement.label,
+                x: selectedElement.x,
+                y: selectedElement.y,
+              },
+            }
+          : {}),
       });
       setDraft('');
+      onClearElement?.();
       setThreads((prev) => [res.thread, ...prev]);
       if (res.session) setSession(res.session);
       if (sendToAgent) pushToast(t('sentToAgent'), 'ok');
@@ -177,6 +200,27 @@ export function AskPane({
 
       {/* Composer */}
       <div className="p-4 border-b border-[var(--color-border)] shrink-0 space-y-3">
+        {selectedElement ? (
+          <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-background-muted)] px-2.5 py-2 flex items-start justify-between gap-2">
+            <div className="min-w-0 space-y-0.5">
+              <div className="font-mono text-[11px] text-[var(--color-text-primary)] truncate">
+                {selectedElement.selector}
+              </div>
+              {selectedElement.text ? (
+                <div className="text-[11.5px] text-[var(--color-text-secondary)] truncate">
+                  {selectedElement.text}
+                </div>
+              ) : null}
+            </div>
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label={t('clearSelection')}
+              icon={<XIcon size={13} />}
+              onClick={() => onClearElement?.()}
+            />
+          </div>
+        ) : null}
         <TextArea
           label={t('askAgentTitle')}
           isLabelHidden
@@ -188,12 +232,24 @@ export function AskPane({
           placeholder={t('askPlaceholder')}
         />
         <div className="flex items-center justify-between gap-2">
-          <CheckboxInput
-            size="sm"
-            value={sendToAgent}
-            onChange={(checked) => setSendToAgent(checked)}
-            label={t('sendToAgent')}
-          />
+          <div className="flex items-center gap-2">
+            <CheckboxInput
+              size="sm"
+              value={sendToAgent}
+              onChange={(checked) => setSendToAgent(checked)}
+              label={t('sendToAgent')}
+            />
+            {canInspect ? (
+              <IconButton
+                variant={inspecting ? 'primary' : 'ghost'}
+                size="sm"
+                label={inspecting ? t('inspectElementActive') : t('inspectElement')}
+                tooltip={inspecting ? t('inspectElementActive') : t('inspectElement')}
+                icon={<InspectElementIcon size={14} />}
+                onClick={() => onToggleInspect?.()}
+              />
+            ) : null}
+          </div>
           <Button
             variant="primary"
             size="sm"
@@ -248,7 +304,6 @@ export function AskPane({
             >
               <div className="flex items-center justify-between gap-2">
                 <Text type="supporting" size="xsm" color="secondary" hasTabularNumbers>
-                  {thread.anchor?.label ? `${thread.anchor.label} · ` : ''}
                   {formatTime(thread.createdAt)}
                 </Text>
                 <div className="flex items-center gap-0.5">
@@ -278,6 +333,12 @@ export function AskPane({
                   />
                 </div>
               </div>
+
+              {thread.anchor?.selector || thread.anchor?.label ? (
+                <div className="rounded-[var(--radius-sm)] bg-[var(--color-background-muted)] px-2 py-1 text-[11px] font-mono text-[var(--color-text-secondary)] truncate">
+                  {thread.anchor.selector || thread.anchor.label}
+                </div>
+              ) : null}
 
               <div className="space-y-2">
                 {thread.messages.map((m) => (

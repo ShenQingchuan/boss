@@ -197,6 +197,9 @@ const ZH = {
 
   // Ask & Comments Pane
   commentsPane: '批注与对话',
+  inspectElement: '选择页面元素',
+  inspectElementActive: '点击页面元素以选中（Esc 取消）',
+  clearSelection: '移除选中元素',
   askAgentTitle: '发送给 Antigravity',
   askPlaceholder: '描述你想修改的细节，或补充评审意见…',
   sendToAgent: '发送给 Agent',
@@ -412,6 +415,9 @@ const EN: Record<DictKey, string> = {
   saveState_waiting: 'Waiting',
 
   commentsPane: 'Comments & Ask',
+  inspectElement: 'Inspect element',
+  inspectElementActive: 'Click an element on the page (Esc to cancel)',
+  clearSelection: 'Clear selected element',
   askAgentTitle: 'Send to Antigravity',
   askPlaceholder: 'Describe changes or review feedback…',
   sendToAgent: 'Send to agent',

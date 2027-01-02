@@ -133,3 +133,29 @@ export const TrashIcon = wrapLayered(KbTrash);
 export const TriangleAlertIcon = wrapLayered(KbTriangleAlert);
 export const WrenchIcon = wrapLayered(KbWrench);
 export const XIcon = wrapLine(KbLineX, 'none');
+
+export function InspectElementIcon({ size = 15, className }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M3 5.5V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v4.5M3 10.5V12a1 1 0 0 0 1 1h2.5"
+        stroke="currentColor"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+      />
+      <path
+        d="M8.4 8.2L13.6 10.3L11.2 11.2L10.3 13.6L8.4 8.2Z"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

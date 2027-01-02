@@ -65,6 +65,7 @@ export class WakeRouter {
     ];
     if (input.thread) {
       lines.push(`Thread ID: ${input.thread.id}`);
+      if (input.thread.anchor?.selector) lines.push(`Selector: ${input.thread.anchor.selector}`);
       if (input.thread.anchor?.label) lines.push(`Selection: ${input.thread.anchor.label}`);
     }
     lines.push('', input.text.trim(), '');

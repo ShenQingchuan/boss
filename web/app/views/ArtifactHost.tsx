@@ -15,6 +15,7 @@ import { AskPane } from '../components/AskPane.tsx';
 import {
   createStudioBridge,
   type ExportFormatItem,
+  type InspectedElement,
   type SavedState,
 } from '../components/StudioBridge.ts';
 import { ArtifactTypeIcon, SavedStatusText, ScopeBadge } from '../components/UiPrimitives.tsx';
@@ -22,6 +23,7 @@ import {
   ChevronRightIcon,
   DownloadIcon,
   ExternalLinkIcon,
+  InspectElementIcon,
   MessageSquareIcon,
   RotateCwIcon,
 } from '../components/Icons.tsx';
@@ -52,6 +54,8 @@ export function ArtifactHost({
   const [savedState, setSavedState] = useState<SavedState | null>(null);
   const [formats, setFormats] = useState<ExportFormatItem[]>([]);
   const [askOpen, setAskOpen] = useState(false);
+  const [inspecting, setInspecting] = useState(false);
+  const [selectedElement, setSelectedElement] = useState<InspectedElement | null>(null);
   const [openCommentCount, setOpenCommentCount] = useState(0);
   const [frameReady, setFrameReady] = useState(false);
   const [liveTitle, setLiveTitle] = useState<string | null>(null);
@@ -159,6 +163,12 @@ export function ArtifactHost({
         onSaved: (state) => setSavedState(state),
         onFormats: (items) => setFormats(items),
         onCommentSummon: () => setAskOpen(true),
+        onElementPicked: (el) => {
+          setInspecting(false);
+          setSelectedElement(el);
+          setAskOpen(true);
+        },
+        onInspectCancelled: () => setInspecting(false),
         onClose: () => navigate(workspaceHref(wid, 'artifacts')),
         onExportState: (_req, state, reason) => {
           if (state === 'failed' || state === 'unsupported' || state === 'busy') {
@@ -187,8 +197,18 @@ export function ArtifactHost({
 
   const handleReload = () => {
     if (!iframeRef.current || !opened) return;
+    setInspecting(false);
     setFrameReady(false);
     iframeRef.current.src = opened.url;
+  };
+
+  const canInspectElement = opened?.artifact.type === 'page' && opened.serverKind === 'frame-host';
+
+  const handleToggleInspect = () => {
+    if (!canInspectElement) return;
+    const next = !inspecting;
+    setInspecting(next);
+    bridgeRef.current?.setElementInspect(next);
   };
 
   const handleExport = (format: string, variant?: string) => {
@@ -302,6 +322,17 @@ export function ArtifactHost({
             />
           ) : null}
 
+          {canInspectElement ? (
+            <IconButton
+              variant={inspecting ? 'primary' : 'ghost'}
+              size="sm"
+              label={inspecting ? t('inspectElementActive') : t('inspectElement')}
+              tooltip={inspecting ? t('inspectElementActive') : t('inspectElement')}
+              icon={<InspectElementIcon size={15} />}
+              onClick={handleToggleInspect}
+            />
+          ) : null}
+
           <Button
             variant={askOpen ? 'primary' : 'secondary'}
             size="sm"
@@ -370,7 +401,18 @@ export function ArtifactHost({
             slug={slug}
             specName={specName}
             refreshToken={refreshToken}
-            onClose={() => setAskOpen(false)}
+            canInspect={canInspectElement}
+            inspecting={inspecting}
+            selectedElement={selectedElement}
+            onToggleInspect={handleToggleInspect}
+            onClearElement={() => setSelectedElement(null)}
+            onClose={() => {
+              if (inspecting) {
+                setInspecting(false);
+                bridgeRef.current?.setElementInspect(false);
+              }
+              setAskOpen(false);
+            }}
           />
         ) : null}
       </div>

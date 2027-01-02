@@ -823,6 +823,14 @@ type Any = any;
       void refreshThreads();
       return;
     }
+    if (m.__boss_inspected && typeof m.__boss_inspected === 'object') {
+      toOuter({ openArtifacts: 'boss_inspected', element: m.__boss_inspected });
+      return;
+    }
+    if (m.__boss_inspect_cancelled === true) {
+      toOuter({ openArtifacts: 'boss_inspect_cancelled' });
+      return;
+    }
     if (m.__frame_cap === true && typeof m.id === 'string') return answerCap(m, gesture);
     if (m.__frame_cap_want === true) return answerWant(m);
     if (m.__frame_hot_state === true) {
@@ -2447,6 +2455,7 @@ type Any = any;
     if (m.openArtifacts === 'translate_text_r') return toPage({ __ft_xlr: { id: m.id, texts: m.texts, error: m.error } });
     if (m.openArtifacts === 'embed_input') return takeEmbedInput(m.input);
     if (m.openArtifacts === 'embed_event') return overlayEvent(m);
+    if (m.openArtifacts === 'boss_inspect') return toPage({ __boss_inspect: { active: m.active === true } });
     if (m.openArtifacts !== 'chrome_cmd') return;
     const c = m as ChromeCommand;
     if (c.cmd === 'comments_mode') setMode(c.on ?? !comments.on);

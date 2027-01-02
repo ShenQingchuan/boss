@@ -14,6 +14,7 @@
  */
 
 import type { FrameBoot } from '../wire.ts';
+import { createBossElementInspector } from './boss-inspector.ts';
 import { installBossState } from './boss-state.ts';
 
 (() => {
@@ -1919,6 +1920,11 @@ import { installBossState } from './boss-state.ts';
   // The Shell's translator answering a text the page sent it: only ever after the module loaded.
   fromShell.set('__ft_xlr', (m) => {
     if (isRecord(m.__ft_xlr)) translation({ action: 'reply', reply: m.__ft_xlr });
+  });
+
+  const bossInspector = createBossElementInspector(post);
+  fromShell.set('__boss_inspect', (m) => {
+    if (isRecord(m.__boss_inspect)) bossInspector.setActive(m.__boss_inspect.active === true);
   });
 
   if (framed && !nested) {

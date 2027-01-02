@@ -22,6 +22,17 @@ export interface CommentsReport {
   count?: number;
 }
 
+export interface InspectedElement {
+  selector: string;
+  tag: string;
+  text: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface StudioBridgeCallbacks {
   onReady?: () => void;
   onPlace?: (hash: string) => void;
@@ -31,6 +42,8 @@ export interface StudioBridgeCallbacks {
   onCommentsReport?: (comments: CommentsReport) => void;
   onCommentMode?: (on: boolean, anchor?: string) => void;
   onCommentSummon?: (text?: string) => void;
+  onElementPicked?: (element: InspectedElement) => void;
+  onInspectCancelled?: () => void;
   onClose?: () => void;
   onExportState?: (request: string, state: string, reason?: string) => void;
 }
@@ -120,6 +133,13 @@ export function createStudioBridge(
     });
   };
 
+  const setElementInspect = (active: boolean) => {
+    post({
+      openArtifacts: 'boss_inspect',
+      active,
+    });
+  };
+
   const sendCommentsList = (open?: boolean) => {
     post({
       openArtifacts: 'chrome_cmd',
@@ -195,6 +215,16 @@ export function createStudioBridge(
       case 'comment_summon':
         callbacks.onCommentSummon?.(typeof msg.text === 'string' ? msg.text : undefined);
         break;
+      case 'boss_inspected': {
+        const el = msg.element as InspectedElement | undefined;
+        if (el && typeof el === 'object' && typeof el.selector === 'string') {
+          callbacks.onElementPicked?.(el);
+        }
+        break;
+      }
+      case 'boss_inspect_cancelled':
+        callbacks.onInspectCancelled?.();
+        break;
       case 'chrome_report': {
         const report = msg.report as Record<string, unknown> | undefined;
         if (report && typeof report === 'object') {
@@ -255,6 +285,7 @@ export function createStudioBridge(
     gotoDoc,
     toggleHistory,
     sendCommentMode,
+    setElementInspect,
     sendCommentsList,
     requestExport,
     notifyFilesChanged,
